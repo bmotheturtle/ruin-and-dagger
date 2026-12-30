@@ -94,6 +94,15 @@ test('dash cooldown, energy and walls are enforced', () => {
   for (let t = 1; t <= 120; t++) { w.push(1, inp(t, -1, 0, 0, B.dash | B.fire)); w.step() }
   assert.equal(dashes, 2); assert.equal(shots, 3); assert.ok(h.x > 2 * T);
 });
+test('hits are judged where the player saw the monster, within a limit', () => {
+  const swing = v => {
+    const w = new World(), h = w.add(1); w.addMob('slime', h.x + 25, h.y); const m = w.mobs[0]; let s = 0;
+    for (let t = 0; t < 40; t++) { m.t = 9; m.x = h.x + 25 + Math.max(0, t - 32) * 6; m.kx = m.ky = 0; w.push(1, inp(++s, 0, 0, 0, 0)); w.step(); h.inv = 1 } // it darts away at the end
+    for (let t = 0; t < 12; t++) { m.t = 9; const i = inp(++s, 0, 0, 0, t ? 0 : B.fire); i.v = v(w.tick); w.push(1, i); w.step() }
+    return m.hp < 7;
+  };
+  assert.equal(swing(t => t), false); assert.equal(swing(t => t - 14), true); assert.equal(swing(() => -1e9), swing(t => t - 14)); assert.equal(swing(t => t + 1e9), false);
+});
 test('a backlog of inputs after a hiccup drains away', () => {
   const w = new World(), h = w.add(1); let s = 0; for (let k = 0; k < 9; k++) w.push(1, inp(++s, 0, 0, 0, 0));
   for (let t = 0; t < 600; t++) { w.push(1, inp(++s, 0, 0, 0, 0)); w.step() }

@@ -36,8 +36,8 @@ export class Rooms {
     switch (m.t) {
       case 'i':
         if (!p || room.paused || room.world.over) return;
-        if (!Number.isSafeInteger(m.s) || m.s < 1 || !Array.isArray(m.a) || m.a.length > 12) return false;
-        for (let k = 0; k < m.a.length; k++) { const inp = readInput(m.a[k], m.s + k); if (!inp) return false; room.world.push(user.id, inp) }
+        if (!Number.isSafeInteger(m.s) || m.s < 1 || !Array.isArray(m.a) || m.a.length > 12 || (m.v !== undefined && !Number.isSafeInteger(m.v))) return false;
+        for (let k = 0; k < m.a.length; k++) { const inp = readInput(m.a[k], m.s + k); if (!inp) return false; inp.v = m.v; room.world.push(user.id, inp) }
         return;
       case 'solo': case 'create': {
         if (room) return say('You are already in a run.');

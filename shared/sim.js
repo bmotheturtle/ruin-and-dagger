@@ -66,6 +66,15 @@ export const pivot = (H, ang, flip, gun) => {
   const side = (gun ? 8 : 9) * Math.max(0, -Math.sin(ang));
   return { x: Math.round(H.x) + (flip ? (gun ? -1 : 1) - side : (gun ? 0 : -2) + side), y: Math.round(H.y) - 7 };
 };
+/* does the current sword swing reach this point? */
+export function inSwing(H, x, y, pad) {
+  const dx = x - H.x, dy = y - (H.y - 7), d = Math.hypot(dx, dy); let q = Math.atan2(dy, dx) - H.aim; q = Math.atan2(Math.sin(q), Math.cos(q));
+  return d < weaponOf(H).range + pad && (Math.abs(q) < 1.3 || d < 11);
+}
+/* does a player's shot touch a mob standing at x, y, hopping z high? */
+export const touches = (s, x, y, z) => Math.abs(s.x - x) < 9 && Math.abs(s.y - (y - 6 - z)) < 9;
+export const pushOf = w => w.melee ? 150 : w.n > 1 ? 75 : 30;
+export const crateAt = (w, x, y) => w.props.find(p => p.kind === 'crate' && x > p.x - 1 && x < p.x + p.w + 1 && y > p.y - 1 && y < p.y + p.h + 1);
 /* same number on both sides, so predicted shots line up with the server's */
 const spread = s => { const n = Math.sin(s * 127.1 + 3.7) * 43758.5453; return n - Math.floor(n) - .5 };
 

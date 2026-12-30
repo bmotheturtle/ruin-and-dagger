@@ -1,6 +1,6 @@
 /* Ruin & Dagger in the browser: art, controls, menus, and guessing your own hero's next move.
    The server has the final say on everything that matters. */
-import{TAU,clamp,DT,TICK,T,MW,MH,FL,WL,cell,ROOM,STAIRS,MAX,B,CHARACTERS,WEAPONS,blocked,makeGates,makeProps,newHero,stepHero,packInput,readInput,pivot}from'/shared/sim.js';
+import{TAU,clamp,DT,TICK,T,MW,MH,FL,WL,cell,ROOM,STAIRS,MAX,B,CHARACTERS,WEAPONS,blocked,makeGates,makeProps,newHero,stepHero,inSwing,touches,pushOf,crateAt,packInput,readInput,pivot}from'/shared/sim.js';
 import{api,Net}from'/net.js';
 const $=i=>document.getElementById(i),cv=$('g'),main=cv.getContext('2d',{alpha:false});
 const rnd=(a,b)=>a+Math.random()*(b-a);
@@ -169,7 +169,7 @@ function updateLeaves(dt){
 /* gusts: thin streaks of wind that follow the dash direction */
 function drawGust(g){
   c.globalAlpha=Math.min(1,g.t*5)*.85;c.fillStyle=g.c;
-  for(let i=0;i<g.n;i++)c.fillRect(snap(g.x-g.dx*i),snap(g.y-g.dy*i),1,1);
+  for(let i=0;i<g.n;i++)c.fillRect(sx_(g.x-g.dx*i),sy_(g.y-g.dy*i),1,1);
   c.globalAlpha=1;
 }
 function drawLeaf(l){
@@ -202,8 +202,37 @@ function aimNow(mx,my){
   return Math.hypot(mx,my)>.1?Math.atan2(my,mx):me.aim;
 }
 
+/* ---------- your hits show at once; the server confirms them a moment later ----------
+   guesses: hits it has not confirmed yet. gone: mobs hidden because they look dead. Both expire,
+   so if the server disagrees the monster simply carries on. */
+let struck=new Set(),guesses=[],shoves=[],crateGuess=[],flash=new Map(),gone=new Map();
+const DRAG=-Math.log(.002),slid=(v,t)=>t>0?v/DRAG*(1-Math.exp(-DRAG*t)):0; /* how far a push has moved a mob after t seconds */
+function hitFx(x,y,d,kind){num(x,y-16,Math.round(d*10)/10,'#f7ead2');puff(x,y-7,4,slimey(kind)?[P.e,P.E]:[P.n,P.r])}
+function dieFx(id,x,y,kind){if(gone.has(id))return;gone.set(id,time+.7);puff(x,y-6,16,slimey(kind)?[P.e,P.E,'#d8ffd0']:[P.r,P.n,P.R],85)}
+function strike(m,w,a){
+  if(gone.has(m.id))return;
+  const late=(ping??60)/1000+Math.max(0,(snaps.at(-1)?.k||0)-clock)/TICK+.03; /* when the real push will reach the screen */
+  guesses.push({id:m.id,d:w.dmg,t:time+late+.4});shoves.push({id:m.id,x:Math.cos(a)*pushOf(w),y:Math.sin(a)*pushOf(w),t:0,late});
+  flash.set(m.id,time+.1);hitFx(m.x,m.y,w.dmg,m.kind);
+  const hp=snaps.at(-1)?.m.find(q=>q[0]===m.id)?.[10]??m.hp;
+  if(hp-guesses.reduce((n,g)=>n+(g.id===m.id?g.d:0),0)<=.001)dieFx(m.id,m.x,m.y,m.kind);
+}
+function knock(p){p.fl=.08;puff(p.x+8,p.y+4,4,['#b87f4c','#6a452e']);crateGuess.push({id:p.id,t:time+.8})}
+const claim=(list,id)=>{const i=list.findIndex(g=>g.id===id);if(i<0)return false;list.splice(i,1);return true};
+function settle(dt){
+  guesses=guesses.filter(g=>{if(g.t>time)return true;gone.delete(g.id);return false});crateGuess=crateGuess.filter(g=>g.t>time);
+  for(const s of shoves)s.t+=dt;shoves=shoves.filter(s=>s.t<s.late+.6);
+  for(const[k,t]of gone)if(t<time)gone.delete(k);for(const[k,t]of flash)if(t<time)flash.delete(k);
+}
+
 /* ---------- your own hero, one step ahead of the server ---------- */
 const mine={
+  swingStart(){struck=new Set()},
+  swing(h){
+    const w=WEAPONS[h.slots[h.cur]];
+    for(const m of mobs)if(!struck.has(m.id)&&inSwing(h,m.bx,m.by-6,4)){struck.add(m.id);strike(m,w,Math.atan2(m.by-h.y,m.bx-h.x));jolt(1)}
+    for(const p of props)if(p.kind==='crate'&&!struck.has(p)&&inSwing(h,p.x+8,p.y+4,6)){struck.add(p);knock(p)}
+  },
   dash:h=>leafRing(h.x,h.y,10,60),
   dashEnd:h=>leafRing(h.x,h.y,14,75),
   swap:h=>num(h.x,h.y-28,WEAPONS[h.slots[h.cur]].name,P.y),
@@ -218,7 +247,7 @@ function predict(){
   const inp=readInput(raw,++seq);
   prev={x:me.x,y:me.y};stepHero(world,me,inp,mine);
   pending.push(inp);outbox.push(raw);if(pending.length>120)pending.shift();
-  if(outbox.length>=2){net.send({t:'i',s:seq-outbox.length+1,a:outbox});outbox=[]}
+  if(outbox.length>=2){net.send({t:'i',s:seq-outbox.length+1,v:Math.round(clock),a:outbox});outbox=[]}
 }
 function correct(s){ /* start from the server's truth, then replay what it has not seen yet */
   pending=pending.filter(i=>i.s>s.a);
@@ -233,10 +262,10 @@ function correct(s){ /* start from the server's truth, then replay what it has n
 const lookOf=id=>Math.max(0,party?party.members.findIndex(m=>m.id===id):0)%4;
 const slimey=k=>k==='slime';
 const EVENTS={
-  hit(e){num(e.x,e.y-16,e.d,'#f7ead2');puff(e.x,e.y-7,4,slimey(e.k)?[P.e,P.E]:[P.n,P.r]);if(!W0().melee)return;jolt(1)},
-  die(e){puff(e.x,e.y-6,16,slimey(e.k)?[P.e,P.E,'#d8ffd0']:[P.r,P.n,P.R],85)},
+  hit(e){if(e.p===user.id&&claim(guesses,e.i))return;flash.set(e.i,time+.1);hitFx(e.x,e.y,e.d,e.k)},
+  die(e){dieFx(e.i,e.x,e.y,e.k);gone.set(e.i,time+.7)},
   hurt(e){puff(e.x,e.y-10,8,e.sh?[P.g,P.w]:[P.r,'#ff9aa5']);if(e.p===user.id)jolt(3)},
-  crate(e){puff(e.x+8,e.y+4,4,['#b87f4c','#6a452e']);const p=props.find(q=>q.id===e.id);if(p)p.fl=.08;if(e.broke)puff(e.x+8,e.y+4,16,['#b87f4c','#96623a','#6a452e'],80)},
+  crate(e){if(!(e.p===user.id&&claim(crateGuess,e.id))){puff(e.x+8,e.y+4,4,['#b87f4c','#6a452e']);const p=props.find(q=>q.id===e.id);if(p)p.fl=.08}if(e.broke)puff(e.x+8,e.y+4,16,['#b87f4c','#96623a','#6a452e'],80)},
   foe(e){shots.push({...e,foe:true,l:3})},
   shot(e){if(e.p===user.id)return;const col=WEAPONS[e.w].col;shots.push({...e,l:WEAPONS[e.w].life,col});const h=others.find(o=>o.id===e.p);if(h&&e.f)h.flash={...e.f,t:.06,col:col[0]}},
   pop(e){const s=shots.find(q=>q.id===e.id);if(s){s.l=0;puff(e.x,e.y,3,s.foe?['#ff9ad0']:s.col,35)}},
@@ -249,7 +278,6 @@ const EVENTS={
   mark(e){marks.push({x:e.x,y:e.y,t:e.t})},
   spawn(e){puff(e.x,e.y-4,10,['#e6dfc8',P.w])},
 };
-const W0=()=>WEAPONS[me?me.slots[me.cur]:'sword'];
 function onSnap(s){
   if(!live)return;
   if(s.gates)gates.forEach((g,i)=>g.open=s.gates[i]);
@@ -266,7 +294,11 @@ function between(dt){ /* everyone else is drawn a few ticks in the past, between
   const want=snaps.at(-1).k-4;clock+=dt*TICK;clock+=(want-clock)*(1-Math.exp(-3*dt));
   while(snaps.length>2&&snaps[1].k<=clock)snaps.shift();
   const a=snaps[0],b=snaps[1]||a,q=b===a?1:clamp((clock-a.k)/(b.k-a.k),0,1),ma=new Map(a.m.map(m=>[m[0],m])),pa=new Map(a.p.map(p=>[p.id,p]));
-  mobs=b.m.map(m=>{const o=ma.get(m[0])||m;return{id:m[0],kind:m[1]?'shroom':'slime',x:mix(o[2],m[2],q),y:mix(o[3],m[3],q),z:mix(o[4],m[4],q),hop:m[5],t:m[6],aimT:m[7],fl:m[8],a:m[9]}});
+  mobs=b.m.filter(m=>!gone.has(m[0])).map(m=>{
+    const o=ma.get(m[0])||m,bx=mix(o[2],m[2],q),by=mix(o[3],m[3],q);let x=bx,y=by;
+    for(const s of shoves)if(s.id===m[0]){x+=slid(s.x,s.t)-slid(s.x,s.t-s.late);y+=slid(s.y,s.t)-slid(s.y,s.t-s.late)}
+    if(x!==bx&&blocked(world,x,y,6,3)){x=bx;y=by}
+    return{id:m[0],kind:m[1]?'shroom':'slime',x,y,bx,by,z:mix(o[4],m[4],q),hop:m[5],t:m[6],aimT:m[7],fl:flash.has(m[0])?1:0,a:m[9],hp:m[10]}});
   const old=new Map(others.map(o=>[o.id,o]));
   others=b.p.filter(p=>p.id!==user.id).map(p=>{const o=pa.get(p.id)||p,far=Math.hypot(o.x-p.x,o.y-p.y)>60?1:q,h=old.get(p.id)||{ghosts:[],gt:0,lt:0};
     return Object.assign(h,p,{x:mix(o.x,p.x,far),y:mix(o.y,p.y,far),look:lookOf(p.id),name:party?.members.find(m=>m.id===p.id)?.name||''})});
@@ -292,7 +324,7 @@ function update(dt){
   for(const m of marks)m.t-=dt;marks=marks.filter(m=>m.t>0);
   for(const i of items){i.t+=dt;const k=1-Math.exp(-25*dt);i.x+=(i.tx-i.x)*k;i.y+=(i.ty-i.y)*k}
   if(!me)return;
-
+  settle(dt);
   if(phase!=='over'){acc=Math.min(acc+dt,.1);while(acc>=DT){acc-=DT;predict()}}
   between(dt);
   const f=Math.exp(-14*dt),q=acc/DT;err.x*=f;err.y*=f;
@@ -302,8 +334,9 @@ function update(dt){
   /* shots fly on their own here; the server says when one really hits */
   for(const s of shots){
     s.x+=s.vx*dt;s.y+=s.vy*dt;s.l-=dt;if(s.l<=0)continue;
-    if(blocked(world,s.x,s.y+5,1,1)){s.l=0;puff(s.x,s.y,3,s.foe?['#ff9ad0']:s.col,35)}
-    else if(!s.foe&&mobs.some(m=>Math.abs(s.x-m.x)<9&&Math.abs(s.y-(m.y-6-m.z))<9))s.l=0;
+    const own=!s.foe&&String(s.id).startsWith(user.id+':');
+    if(blocked(world,s.x,s.y+5,1,1)){s.l=0;const p=own&&crateAt(world,s.x,s.y+5);if(p)knock(p);puff(s.x,s.y,3,s.foe?['#ff9ad0']:s.col,35)}
+    else if(!s.foe){const m=mobs.find(q=>!gone.has(q.id)&&touches(s,q.bx,q.by,q.z));if(m){s.l=0;if(own)strike(m,WEAPONS[s.w],Math.atan2(s.vy,s.vx))}}
   }
   shots=shots.filter(s=>s.l>0);
 }
@@ -340,8 +373,11 @@ const ui=()=>({stick:[38,VH-40],fire:[VW-32,VH-34],grab:[VW-73,VH-20],skill:touc
 const shade=(x,y,w,h=3)=>r(x-w/2,y-1,w,h,'rgba(28,24,36,.32)');
 /* snap() lands on real screen pixels, so motion is smooth while art pixels keep one size */
 const snap=v=>Math.round(v*SC)/SC;
-const pic=(s,x,y)=>c.drawImage(s,snap(x),snap(y));
-const sub=(x,y,fn)=>{c.save();c.translate(snap(x)-Math.round(x),snap(y)-Math.round(y));fn();c.restore()};
+/* inside the world, positions are rounded once, relative to the camera, so nothing trembles while the camera moves */
+let offX=0,offY=0;
+const sx_=v=>snap(v-offX)+snap(offX),sy_=v=>snap(v-offY)+snap(offY);
+const pic=(s,x,y)=>c.drawImage(s,sx_(x),sy_(y));
+const sub=(x,y,fn)=>{const dx=sx_(x)-Math.round(x),dy=sy_(y)-Math.round(y),ox=offX,oy=offY;c.save();c.translate(dx,dy);offX=offY=0;fn();offX=ox;offY=oy;c.restore()};
 function drawHero(h){
   const HERO=HEROES[h.look||0],flip=h.flip,x=Math.round(h.x),y=Math.round(h.y);
   if(h.state==='poof'){
@@ -399,7 +435,7 @@ function drawMob(m){
 function draw(){
   c=main;c.setTransform(SC,0,0,SC,0,0);c.imageSmoothingEnabled=false;c.globalAlpha=1;
   const sx=shake>.5?snap(rnd(-shake,shake)*.6):0,sy=shake>.5?snap(rnd(-shake,shake)*.6):0;
-  cam.ox=snap(cam.x-VW/2);cam.oy=snap(cam.y-VH/2);
+  offX=cam.x-VW/2;offY=cam.y-VH/2;cam.ox=snap(offX);cam.oy=snap(offY);
   r(0,0,VW,VH,'#1c1824');
   c.save();c.translate(-cam.ox+sx,-cam.oy+sy);
   c.drawImage(ground,0,0);
@@ -426,13 +462,13 @@ function draw(){
     else{r(s.x-s.vx*.02-1,s.y-s.vy*.02-1,2,2,s.col[0]);r(s.x-2,s.y-1,4,2,P.k);r(s.x-1,s.y-2,2,4,P.k);r(s.x-1,s.y-1,2,2,s.col[1])}
   });
   gusts.forEach(drawGust);
-  for(const p of parts){c.fillStyle=p.c;c.fillRect(snap(p.x),snap(p.y),p.z,p.z)}
+  for(const p of parts){c.fillStyle=p.c;c.fillRect(sx_(p.x),sy_(p.y),p.z,p.z)}
   for(const q of rings){const R=Math.round(10+q.t*190);for(let a=0;a<TAU;a+=1/R)r(q.x+Math.cos(a)*R,q.y-6+Math.sin(a)*R*.8,2,2,a%.4<.2?P.y:P.w)}
   for(const n of nums)sub(n.x,n.y,()=>text(n.s,Math.round(n.x),Math.round(n.y),n.col));
   for(const h of others)if(h.name)text(h.name,h.x,h.y-31,CLOAKS[h.look][0]);
   const it=phase==='play'&&H&&H.state==='ok'&&near();
   if(it){text(WEAPONS[it.id].name,it.x,it.y-31,P.y);text(touch?'Tap grab':'E to grab',it.x,it.y-24)}
-  c.restore();
+  c.restore();offX=offY=0;
   hud(it);
 }
 function bar(x,y,w,v,m,col,hi){r(x,y,w,7,P.k);r(x+1,y+1,w-2,5,'#2b2233');const q=Math.round((w-2)*v/m);if(q>0){r(x+1,y+1,q,5,col);r(x+1,y+1,q,1,hi)}}
@@ -565,7 +601,7 @@ function finished(o){
     row(btn('Play again',()=>net.send({t:'restart'}),1),btn('Leave run',()=>net.send({t:'leave'}))));
 }
 function begin(){
-  me=H=null;pending=[];outbox=[];press=0;acc=0;snaps=[];clock=0;others=[];mobs=[];shots=[];items=[];seenItems=new Map();marks=[];parts=[];nums=[];leaves=[];gusts=[];rings=[];
+  me=H=null;pending=[];outbox=[];press=0;acc=0;snaps=[];clock=0;others=[];mobs=[];shots=[];items=[];seenItems=new Map();marks=[];parts=[];nums=[];leaves=[];gusts=[];rings=[];guesses=[];shoves=[];crateGuess=[];flash=new Map();gone=new Map();struck=new Set();
   gates=makeGates();props=makeProps();room=0;live=true;phase='play';hide();
   if(party?.solo)net.send({t:'pause',on:false});else if(party)say('Party code '+party.code,5);
 }
