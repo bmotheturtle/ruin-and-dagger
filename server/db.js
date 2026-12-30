@@ -21,18 +21,25 @@ export function openDb(dir) {
         result TEXT NOT NULL CHECK(result IN ('win','lost','left')), coins INTEGER NOT NULL, kills INTEGER NOT NULL,
         party INTEGER NOT NULL, seconds INTEGER NOT NULL, ended_at INTEGER NOT NULL) STRICT;
       CREATE INDEX IF NOT EXISTS runs_user ON runs(user_id);`);
+    /* columns added after the first release: older databases get them here and keep everything they had */
+    const add = (table, col, def) => { if (!db.prepare(`PRAGMA table_info(${table})`).all().some(c => c.name === col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`) };
+    add('users', 'gold', 'INTEGER NOT NULL DEFAULT 0'); add('users', 'who', 'TEXT'); add('users', 'carry', 'TEXT');
+    add('runs', 'level', 'INTEGER'); // empty for runs from before there were levels
   } catch (e) {
     throw new Error(`Cannot open the database in ${dir}: ${e.message}. That folder must be writable by the user this runs as (uid ${process.getuid?.()}).`);
   }
   const q = {
-    addRun: db.prepare('INSERT INTO runs(user_id,result,coins,kills,party,seconds,ended_at) VALUES(?,?,?,?,?,?,?)'),
-    stats: db.prepare(`SELECT COUNT(*) runs, COALESCE(SUM(result='win'),0) wins, COALESCE(SUM(coins),0) coins, COALESCE(SUM(kills),0) kills,
-      MIN(CASE WHEN result='win' THEN seconds END) best FROM runs WHERE user_id=?`),
+    addRun: db.prepare('INSERT INTO runs(user_id,result,coins,kills,party,seconds,ended_at,level) VALUES(?,?,?,?,?,?,?,?)'),
+    stats: db.prepare(`SELECT COUNT(*) runs, COALESCE(SUM(result='win' AND level IS NOT NULL),0) wins, COALESCE(SUM(coins),0) coins, COALESCE(SUM(kills),0) kills,
+      MIN(CASE WHEN result='win' AND level IS NOT NULL THEN seconds END) best, MAX(level) level FROM runs WHERE user_id=?`),
+    kept: db.prepare('SELECT gold, who, carry FROM users WHERE id=?'), keep: db.prepare('UPDATE users SET gold=?, who=?, carry=? WHERE id=?'),
   };
   return {
     db,
-    addRun: r => q.addRun.run(r.userId, r.result, r.coins, r.kills, r.party, r.seconds, Date.now()),
-    stats: id => ({ ...q.stats.get(id) }),
+    addRun: r => q.addRun.run(r.userId, r.result, r.coins, r.kills, r.party, r.seconds, Date.now(), r.level),
+    stats: id => ({ ...q.stats.get(id), ...q.kept.get(id) }),
+    kept: id => ({ ...q.kept.get(id) }), // gold, character and a weapon bought for the next run
+    keep: (id, o) => q.keep.run(o.gold, o.who, o.carry, id),
     close: () => db.close(),
   };
 }

@@ -5,7 +5,7 @@ import { WebSocketServer } from 'ws';
 import { openDb } from './db.js';
 import { makeAuth, HttpError } from './auth.js';
 import { Rooms } from './rooms.js';
-import { TICK } from '../shared/sim.js';
+import { TICK } from '../shared/state.js';
 
 const PORT = Number(process.env.PORT || 3000), HOST = '0.0.0.0', DATA = process.env.DATA_DIR || '/data';
 const PROXY = process.env.TRUST_PROXY === '1'; // only behind your own reverse proxy
@@ -15,8 +15,9 @@ const store = openDb(DATA), auth = makeAuth(store), rooms = new Rooms(store);
 const root = fileURLToPath(new URL('..', import.meta.url)), files = new Map();
 for (const [url, path, type] of [
   ['/', 'public/index.html', 'text/html; charset=utf-8'], ['/style.css', 'public/style.css', 'text/css; charset=utf-8'],
-  ['/game.js', 'public/game.js', 'text/javascript; charset=utf-8'], ['/net.js', 'public/net.js', 'text/javascript; charset=utf-8'],
-  ['/shared/sim.js', 'shared/sim.js', 'text/javascript; charset=utf-8'], ['/pixelify-sans.woff2', 'public/pixelify-sans.woff2', 'font/woff2'],
+  ['/vt323.woff2', 'public/vt323.woff2', 'font/woff2'],
+  ...['state', 'input', 'weapons', 'heroes', 'world', 'mobs', 'step'].map(n => [`/shared/${n}.js`, `shared/${n}.js`, 'text/javascript; charset=utf-8']),
+  ...['game', 'net', 'draw', 'art', 'render', 'fx', 'menus'].map(n => [`/${n}.js`, `public/${n}.js`, 'text/javascript; charset=utf-8']),
 ]) files.set(url, { body: readFileSync(root + path), type });
 
 const HEADERS = {

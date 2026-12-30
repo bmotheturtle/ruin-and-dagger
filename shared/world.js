@@ -1,0 +1,161 @@
+/* Themes, level layouts, rooms, scenery and the lobby */
+import { L, TAU, W, free, jolt, later, pick, puff, ri, rnd, roll, say, setLevel, sfx, show, showTo, shuffle, tell, withSeed } from './state.js';
+import { boom, nextLevel } from './step.js';
+import { RAR, WEAPONS, rollWeapon } from './weapons.js';
+import { CHARS, CIDS, newHero } from './heroes.js';
+import { addDummy } from './mobs.js';
+export const T=16,FL=1,WL=2,LQ=3; /* floor, wall, liquid (walkers can't cross, shots can) */
+const TH=(n,v,f,fa,fl,c1,cl,cd,wf,g1,g2,a1,a2,w,more)=>({n,void:v,f,fa,fl,c:c1,cl,cd,wf,g1,g2,a1,a2,w,...more});
+export const THEMES={
+  courtyard:TH('Autumn Courtyard','#1c1824','#b9a184','#c6b094','#98806a','#7c5a5e','#a27a78','#57404a','#69494f','#8a8f4a','#a8ab5c','#d8672e','#f0953e',['#4f86a0','#8fc0d0','#35607a'],{big:'autumn',mobs:['slime','shroom','boar','bat'],pal:'green',boss:'rustroot',fire:['#f28a3a','#f0c750'],glow:'255,190,90'}),
+  garden:TH('Sunken Garden','#12201f','#7f9b6a','#8eab78','#667f58','#5f6f66','#8a9c8c','#3f4d48','#4c5b54','#4f8a4a','#7cba5c','#e8a0c0','#f4f0d0',['#3f8f86','#8fe0c8','#2c6660'],{big:'green',mobs:['slime','spitter','bomber','shroom'],pal:'garden',boss:'gloop',fire:['#7cba5c','#e8ffb0'],glow:'190,255,140'}),
+  frost:TH('Frozen Halls','#142236','#a9cbdc','#b9d8e6','#86aec4','#5f8fb4','#a6d4ee','#3c6486','#4a779a','#d5eef8','#ffffff','#e6f6fd','#7fb6d4',['#4a90c0','#c4ecff','#2f6a98'],{big:'pine',mobs:['slime','archer','wraith','boar'],pal:'ice',boss:'warden',fire:['#4a8ae0','#a8e0ff'],glow:'150,210,255'}),
+  crystal:TH('Crystal Cavern','#100e1c','#565380','#615e8e','#413f64','#3d3860','#665f96','#27233f','#322d52','#3c6f80','#5fb0b0','#d88af0','#8fe0e8',['#2a7f9c','#7fe0e8','#1c5674'],{big:'crystal',mobs:['bat','spitter','wraith','slime'],pal:'purple',boss:'prism',fire:['#a562d8','#f0c0ff'],glow:'200,140,255'}),
+  forge:TH('Lava Forge','#1c1216','#6b4d48','#785852','#4f3635','#6b4640','#9a685a','#43292a','#55362f','#5a3d39','#4a302e','#f28a3a','#c23f22',['#e8561f','#f0c750','#a83214'],{big:'anvil',mobs:['bomber','slime','boar','archer'],pal:'lava',boss:'guardian',fire:['#f28a3a','#fff0a0'],glow:'255,150,70'}),
+  crypt:TH('Haunted Crypt','#0f0f1a','#5b5d72','#66687e','#45475a','#4b4a60','#77768f','#2f2e40','#3b3a4e','#4a7a5a','#6fae7c','#8fd0a0','#8a8ca6',['#3f7a58','#8fe0a0','#285440'],{big:'grave',mobs:['archer','bat','wraith','shroom'],pal:'ghost',boss:'baron',fire:['#4fae6a','#c0ffd0'],glow:'140,255,170'}),
+  lobby:TH('Camp','#1a1622','#a98a6a','#b69676','#8c7056','#6a4f5a','#94727a','#473543','#58414c','#7a3b4a','#94505e','#c8a884','#8c7056',['#3f86d0','#8fe0f8','#2a5a9c'],{big:'autumn',mobs:[],pal:'green',fire:['#f28a3a','#f0c750'],glow:'255,190,90'})
+};
+export const FLOORS=[['courtyard','garden'],['frost','crystal'],['forge','crypt']];
+export const stageName=n=>(Math.floor(n/5)+1)+'-'+(n%5+1);
+export const thash=(x,y,s=0)=>{let n=(x*374761393+y*668265263+s*982451653)|0;n=Math.imul(n^(n>>>13),1274126177);return((n^(n>>>16))>>>0)%100};
+export const cell=(x,y)=>x<0||y<0||x>=L.MW||y>=L.MH?0:L.grid[y*L.MW+x];
+
+/* ---------- collisions. mode 0: walking, 1: shots, 2: flying ---------- */
+export function blocked(x,y,hw,hh,mode=0){
+  const x0=Math.floor((x-hw)/T),x1=Math.floor((x+hw-.01)/T),y0=Math.floor((y-hh)/T),y1=Math.floor((y+hh-.01)/T);
+  for(let j=y0;j<=y1;j++)for(let i=x0;i<=x1;i++){
+    const v=cell(i,j);if(v===0||v===WL||(v===LQ&&mode===0))return true;const k=j*L.MW+i,g=L.gg[k];if(g&&!g.open)return true;
+    if(mode<2){const a=L.pg.get(k);if(a)for(const p of a)if(!p.gone&&x+hw>p.x&&x-hw<p.x+p.w&&y+hh>p.y&&y-hh<p.y+p.h&&!(mode===1&&p.low))return p}
+  }
+  return false}
+export function moveBody(e,dx,dy,hw,hh,mode=0){
+  let hit=false;const n=Math.max(1,Math.ceil(Math.max(Math.abs(dx),Math.abs(dy))/3));
+  if(blocked(e.x,e.y,hw,hh,mode)&&!e.stuck){const o=nudge(e.x,e.y,hw,hh,mode);if(o){e.x=o[0];e.y=o[1]}}
+  for(let i=0;i<n;i++){if(!blocked(e.x+dx/n,e.y,hw,hh,mode))e.x+=dx/n;else hit=true;if(!blocked(e.x,e.y+dy/n,hw,hh,mode))e.y+=dy/n;else hit=true}
+  return hit}
+/* nearest free spot, for anything that ends up inside something solid */
+export function nudge(x,y,hw,hh,mode=0){for(let R=2;R<70;R+=3)for(let a=0;a<TAU;a+=TAU/12)if(!blocked(x+Math.cos(a)*R,y+Math.sin(a)*R,hw,hh,mode))return[x+Math.cos(a)*R,y+Math.sin(a)*R];return null}
+export const propsNear=(x,y,R)=>L.props.filter(p=>!p.gone&&p.x<x+R&&p.x+p.w>x-R&&p.y<y+R&&p.y+p.h>y-R);
+function addProp(p){p.id=L.pid=(L.pid||0)+1;L.props.push(p);for(let j=Math.floor(p.y/T);j<=Math.floor((p.y+p.h-.01)/T);j++)for(let i=Math.floor(p.x/T);i<=Math.floor((p.x+p.w-.01)/T);i++){const k=j*L.MW+i;if(!L.pg.has(k))L.pg.set(k,[]);L.pg.get(k).push(p)}return p}
+export function dropProp(p){p.gone=true;L.broken.push(p.id);L.props=L.props.filter(q=>q!==p);W.flows.clear()}
+
+export const addItem=o=>{if(W.server)W.items.push({n:W.nid++,t:0,...o})};
+const addThing=o=>{if(W.server)L.things.push(thing({tid:W.nid++,...o}))};
+export function hitProp(p,d){
+  if(!p||!p.hp||p.gone||W.mute)return;const x=p.x+p.w/2,y=p.y+p.h/2;show('prop',p.id);W.src={x,y};
+  if(W.client)return; /* only the server breaks things */
+  p.hp-=d;
+  free(()=>{
+    if(p.chunk){
+      const gold=p.chunk==='gold',coin=()=>({type:gold?'coin':'energy',v:gold?1+Math.floor(L.n/4):4});p.acc=(p.acc||0)+d;
+      while(p.acc>=5&&p.left>0){p.acc-=5;p.left--;addItem({...coin(),x:x+rnd(-20,20),y:y+rnd(8,18)})}
+      if(p.hp<=0){dropProp(p);jolt(3);sfx('boom');puff(x,y-6,34,gold?['#f0c750','#fff6b0','#a8741e']:['#6cc0ee','#e6fbff','#2a5a9c'],130);for(let i=0;i<p.left+4;i++)addItem({...coin(),x:x+rnd(-22,22),y:y+rnd(-8,18)});say(gold?'Gold!':'Energy!',1.2)}
+    }else if(p.kind==='crate'&&p.hp<=0){
+      dropProp(p);puff(x,y-4,16,['#b87f4c','#96623a','#6a452e'],80);sfx('door');const q=roll();
+      if(q<.34)for(let i=0;i<2;i++)addItem({type:'energy',v:4,x:x+rnd(-6,6),y:y+rnd(-3,5)});else if(q<.42)addItem({type:'hpot',x,y});else if(q<.5)addItem({type:'epot',x,y});else if(q<.62)addItem({type:'coin',v:1,x,y});
+    }else if(p.kind==='barrel'&&p.hp<=0){dropProp(p);later(.12,()=>{W.src={x,y};boom(x,y,34,8+L.n*1.5,null,{burn:2},'#f28a3a',true)})}
+  })}
+
+/* ---------- making a level ---------- */
+function blankLevel(MW,MH,theme,kind,n,seed){
+  setLevel({MW,MH,grid:new Uint8Array(MW*MH),gg:[],pg:new Map(),props:[],rooms:[],gates:[],things:[],broken:[],theme:THEMES[theme],tid:theme,kind,n,seed});W.flows.clear();return L}
+const carve=(x0,y0,x1,y1,v=FL)=>{for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)L.grid[y*L.MW+x]=v};
+function walls(){for(let y=0;y<L.MH;y++)for(let x=0;x<L.MW;x++)if(!cell(x,y)){let n=false;for(let j=-1;j<2&&!n;j++)for(let i=-1;i<2;i++){const v=cell(x+i,y+j);if(v===FL||v===LQ){n=true;break}}if(n)L.grid[y*L.MW+x]=WL}}
+const CW=30,CH=23,DIRS=[[1,0],[-1,0],[0,1],[0,-1]];
+const ROOMSIZE={start:[11,9],exit:[11,9],chest:[9,9],gold:[11,9],energy:[11,9],shop:[13,9],boss:[25,17]};
+function planRooms(n){
+  const boss=n%5===4,lvl=n%5;
+  for(let tries=0;tries<400;tries++){
+    const map=new Map(),path=[],put=(x,y,type)=>{const o={gx:x,gy:y,type,doors:[]};map.set(x+','+y,o);return o},link=(a,b)=>{a.doors.push([b.gx-a.gx,b.gy-a.gy]);b.doors.push([a.gx-b.gx,a.gy-b.gy])};
+    let cur=put(0,0,'start');path.push(cur);const types=boss?['boss']:[...Array(ri(2,3)+(n>=5?1:0)).fill('fight'),'exit'];let ok=true;
+    for(const t of types){const d=shuffle([...DIRS]).find(([a,b])=>!map.has((cur.gx+a)+','+(cur.gy+b)));if(!d){ok=false;break}const o=put(cur.gx+d[0],cur.gy+d[1],t);link(cur,o);cur=o;path.push(o)}
+    if(!ok)continue;
+    const extra=[];if(boss)extra.push(pick(['shop','chest','energy']));else{if(lvl===1||lvl===3||roll()<.18)extra.push('shop');const o=shuffle(['chest','gold','energy','chest']);extra.push(o[0]);if(roll()<.4)extra.push(o[1]===o[0]?'gold':o[1])}
+    for(const t of extra){const spots=[];for(const a of path)if(a.type!=='exit'&&a.type!=='boss')for(const[dx,dy]of DIRS)if(!map.has((a.gx+dx)+','+(a.gy+dy)))spots.push([a,a.gx+dx,a.gy+dy]);if(!spots.length){ok=false;break}const[a,x,y]=pick(spots);link(a,put(x,y,t))}
+    if(!ok)continue;
+    const R=[...map.values()],x0=Math.min(...R.map(q=>q.gx)),y0=Math.min(...R.map(q=>q.gy)),w=Math.max(...R.map(q=>q.gx))-x0+1,h=Math.max(...R.map(q=>q.gy))-y0+1;
+    if(w>4||h>4)continue;R.forEach(q=>{q.gx-=x0;q.gy-=y0});return{R,w,h}}
+}
+export const makeLevel=(n,themeId,seed)=>withSeed(seed,()=>{
+  const plan=planRooms(n);blankLevel(plan.w*CW,plan.h*CH,themeId,'dungeon',n,seed);L.gw=plan.w;L.gh=plan.h;
+  for(const q of plan.R){
+    const[w,h]=ROOMSIZE[q.type]||[ri(7,11)*2+1,ri(5,8)*2+1],cx=q.gx*CW+CW/2,cy=q.gy*CH+(CH-1)/2;
+    Object.assign(q,{w,h,cx,cy,x0:cx-(w-1)/2,y0:cy-(h-1)/2,x1:cx+(w-1)/2,y1:cy+(h-1)/2,state:0,seen:false,wave:0,wt:0,px:(cx+.5)*T,py:(cy+.5)*T});
+    carve(q.x0,q.y0,q.x1,q.y1);
+    if(q.type==='fight'&&roll()<.55){const a=ri(1,3),b=ri(1,2);for(const[sx,sy]of[[0,0],[1,0],[0,1],[1,1]])carve(sx?q.x1-a+1:q.x0,sy?q.y1-b+1:q.y0,sx?q.x1:q.x0+a-1,sy?q.y1:q.y0+b-1,0)}
+    L.rooms.push(q)}
+  for(const q of L.rooms)for(const[dx,dy]of q.doors)if(dx>0||dy>0){const o=L.rooms.find(z=>z.gx===q.gx+dx&&z.gy===q.gy+dy);if(dx)carve(q.x1+1,q.cy-1,o.x0-1,q.cy+1);else carve(q.cx-1,q.y1+1,q.cx+1,o.y0-1)}
+  for(const q of L.rooms)if(q.type==='fight'&&roll()<.5)pools(q);
+  walls();
+  for(const q of L.rooms)if(q.type==='fight'||q.type==='boss')for(const[dx,dy]of q.doors){
+    const g={x:dx>0?q.x1+1:dx<0?q.x0-1:q.cx-1,y:dy>0?q.y1+1:dy<0?q.y0-1:q.cy-1,h:!!dy,open:true,t:0,room:q};L.gates.push(g);for(let i=0;i<3;i++)L.gg[(g.y+(g.h?0:i))*L.MW+g.x+(g.h?i:0)]=g}
+  for(const q of L.rooms)furnish(q);
+  const s=L.rooms.find(q=>q.type==='start');s.seen=true;return s});
+function pools(q){
+  const a=ri(1,2),b=1,qx=Math.floor((q.w-1)/4)+1,qy=Math.floor((q.h-1)/4)+1;
+  if(roll()<.4&&q.w>17&&q.h>11){carve(q.cx-3,q.cy-1,q.cx+3,q.cy+1,LQ);carve(q.cx-2,q.cy-2,q.cx+2,q.cy+2,LQ);q.mid=true;return}
+  if(q.w<17||q.h<13)return;
+  for(const[sx,sy]of[[-1,-1],[1,-1],[-1,1],[1,1]]){const x=q.cx+sx*qx,y=q.cy+sy*qy;carve(x-a,y-b,x+a,y+b,LQ)}q.quad=true}
+const isFree=(tx,ty,w=1,h=1)=>{for(let j=0;j<h;j++)for(let i=0;i<w;i++){if(cell(tx+i,ty+j)!==FL)return false;if((L.pg.get((ty+j)*L.MW+tx+i)||[]).length)return false}return true};
+function place(kind,tx,ty){
+  const x=tx*T,y=ty*T,t=L.theme;
+  if(kind==='crate')return addProp({kind,x,y:y+4,w:16,h:12,hp:5+L.n*.8,fl:0,rot:0});
+  if(kind==='barrel')return addProp({kind,x:x+1,y:y+4,w:14,h:11,hp:3,fl:0});
+  if(kind==='fire')return addProp({kind,x:x+1,y:y+6,w:14,h:8});
+  if(kind==='big'){const k=t.big;return addProp({kind:'big',look:k,x:x+(k==='anvil'?-1:1),y:y+7,w:k==='anvil'?18:14,h:8})}
+  if(kind==='pillar')return addProp({kind,x:x-1,y:y+4,w:18,h:12})}
+function furnish(q){
+  const set=(k,x,y)=>{if(isFree(x,y)&&!(Math.abs(x-q.cx)<2&&(y<=q.y0+2||y>=q.y1-2||q.w<14))&&!(Math.abs(y-q.cy)<2&&(x<=q.x0+2||x>=q.x1-2)))return place(k,x,y)};
+  if(q.type==='fight'){
+    const qx=Math.floor((q.w-1)/4)+1,qy=Math.floor((q.h-1)/4)+1,quad=(k,ox,oy)=>{for(const[sx,sy]of[[-1,-1],[1,-1],[-1,1],[1,1]])set(k,q.cx+sx*ox,q.cy+sy*oy)};
+    if(!q.quad){const m=ri(0,3);if(m===0)quad('big',qx,qy);if(m===1)quad('pillar',qx,qy);if(m===2){quad('big',qx+1,qy);quad('fire',2,2)}if(m===3)quad('pillar',Math.max(3,qx-1),Math.max(2,qy-1))}else quad('fire',2,2);
+    if(!q.mid&&roll()<.35)set(pick(['fire','pillar','big']),q.cx,q.cy);
+    for(let i=ri(2,4);i>0;i--){const x=pick([q.x0+ri(0,2),q.x1-ri(0,2)]),y=pick([q.y0+ri(0,1),q.y1-ri(0,1)]);for(const[a,b]of shuffle([[0,0],[1,0],[0,1],[1,1],[-1,0]]).slice(0,ri(2,4)))set(roll()<.14?'barrel':'crate',x+a,y+b)}
+  }else if(q.type==='boss'){for(const[a,b]of[[-9,-5],[9,-5],[-9,5],[9,5]])set('fire',q.cx+a,q.cy+b);for(const[a,b]of[[-6,-3],[6,-3],[-6,3],[6,3]])if(roll()<.6)set('pillar',q.cx+a,q.cy+b)}
+  else if(q.type==='chest'){for(const[a,b]of[[-3,-3],[3,-3],[-3,3],[3,3]])set('fire',q.cx+a,q.cy+b);addChest(q.px,q.py,.35)}
+  else if(q.type==='gold'||q.type==='energy'){const g=q.type==='gold';addProp({kind:'chunk',chunk:q.type,x:q.px-17,y:q.py-8,w:34,h:18,hp:60+L.n*9,left:g?14:12,fl:0});for(const[a,b]of[[-4,-3],[4,-3],[-4,3],[4,3]])set('big',q.cx+a,q.cy+b)}
+  else if(q.type==='shop'){
+    addProp({kind:'counter',x:q.px-30,y:(q.y0+1)*T+12,w:60,h:10,low:true});L.keeper={x:q.px,y:(q.y0+1)*T+9};
+    const n=L.n,used=[];for(let i=0;i<3;i++){const id=rollWeapon(n,.12,used);used.push(id);addItem({type:'weapon',id,price:Math.round(RAR[WEAPONS[id].rar].price*rnd(.85,1.15)*(1+n*.03)),x:q.px+(i-1)*42,y:q.py+18})}
+    addItem({type:'hpot',price:8+n,x:q.px-66,y:q.py-8});addItem({type:'epot',price:6+n,x:q.px+66,y:q.py-8});set('fire',q.x0,q.y0);set('fire',q.x1,q.y0)}
+  else{for(const[a,b]of[[-4,-3],[4,-3]])set('fire',q.cx+a,q.cy+b);for(const[a,b]of[[-4,3],[4,3]])if(roll()<.7)set('big',q.cx+a,q.cy+b);if(q.type==='exit')addPortal(q.px,q.py)}
+}
+/* ---------- things you can use. kind decides the words here, the picture in the browser and the effect on the server ---------- */
+export const THINGS={chest:{r:26,label:'Chest',verb:'Open'},portal:{r:24,verb:'Go'},table:{r:34,label:'Teleporting table',verb:'Start'},rack:{r:30,label:'Weapon rack',verb:'Browse'},talk:{r:24,label:'Trader',verb:'Talk'},hero:{r:24,verb:'Pick'}};
+export const thing=o=>({...THINGS[o.kind],...o,...(o.kind==='portal'?{label:L.n===14?'The way out':'To '+stageName(L.n+1)}:o.kind==='hero'?{label:CHARS[o.who].n+': '+CHARS[o.who].ab.n}:{})});
+export const addChest=(x,y,luck)=>addThing({kind:'chest',x,y:y+4,luck});
+export const addPortal=(x,y)=>addThing({kind:'portal',x,y});
+export function useThing(h,t){
+  if(t.kind==='chest'){t.off=true;sfx('door');sfx('clear');puff(t.x,t.y-8,20,['#f0c750','#f4f4f0'],90);
+    for(let i=0;i<(W.heroes.length>2?2:1);i++){const id=rollWeapon(L.n,t.luck,W.heroes.flatMap(q=>q.slots));addItem({type:'weapon',id,x:t.x+i*30,y:t.y+20});if(WEAPONS[id].rar==='legendary')say('Legendary!',2)}
+    for(let i=0;i<ri(2,5);i++)addItem({type:'coin',v:1,x:t.x+rnd(-18,18),y:t.y+rnd(6,18)});if(roll()<.25)addItem({type:pick(['hpot','epot']),x:t.x-26,y:t.y+14})}
+  else if(t.kind==='portal')nextLevel();
+  else if(t.kind==='table')showTo(h,'open','start');
+  else if(t.kind==='rack')showTo(h,'open','rack');
+  else if(t.kind==='talk')tell(h,pick(['Buy here and take it on your run','Gold from your runs is spent here','New stock after every run']),2.6);
+  else if(t.kind==='hero')become(h,t.who)}
+/* switch character in camp */
+function become(h,who){
+  if(h.who===who)return;const o=newHero(who,h.id);for(const k of['x','y','aim','flip','gold','god'])o[k]=h[k];o.slots[1]=h.carry||null;Object.assign(h,o);h.C=CHARS[who];
+  puff(h.x,h.y-10,26,['#f0c750','#f4f4f0','#8fe0f8'],90);sfx('clear');tell(h,h.C.n,1.2);W.save?.(h)}
+
+/* ---------- lobby ---------- */
+export const CAMP=38.5*T; /* the middle of the camp hall */
+export function makeLobby(){
+  blankLevel(76,44,'lobby','lobby',0,1);
+  carve(26,8,50,22);carve(4,9,20,21);carve(56,10,71,20);carve(29,29,47,37);
+  carve(21,14,25,16);carve(51,14,55,16);carve(37,23,39,28);walls();
+  L.rooms=[{type:'hall',x0:26,y0:8,x1:50,y1:22,n:'Camp'},{type:'train',x0:4,y0:9,x1:20,y1:21,n:'Training room'},{type:'trade',x0:56,y0:10,x1:71,y1:20,n:'Trading grounds'},{type:'heroes',x0:29,y0:29,x1:47,y1:37,n:'Hall of heroes'}].map(q=>({...q,cx:(q.x0+q.x1)/2,cy:(q.y0+q.y1)/2,state:2,seen:true}));
+  for(const[x,y]of[[27,8],[49,8],[27,21],[49,21],[57,10],[70,10],[4,9],[20,9],[30,29],[46,29]])place('fire',x,y);
+  for(const[x,y]of[[32,21],[44,21],[31,9],[45,9]])place('big',x,y);
+  for(const[x,y]of[[70,19],[71,19],[71,18],[56,20],[4,21],[5,21],[4,20]])place('crate',x,y).hp=0; /* camp crates don't break */
+  addProp({kind:'table',x:CAMP-22,y:9.6*T,w:44,h:16,low:true});
+  addProp({kind:'counter',x:64*T-30,y:12*T,w:60,h:10,low:true});L.keeper={x:64*T,y:12*T-2};
+  addThing({kind:'table',x:CAMP,y:9.6*T+22});addThing({kind:'rack',x:12.5*T,y:20*T});addThing({kind:'talk',x:64*T,y:13*T+8});
+  CIDS.forEach((who,i)=>addThing({kind:'hero',who,x:(32+i*3.25)*T,y:32*T+4}));
+  if(W.server){
+    if(!W.trade.length)restock();
+    W.trade.forEach((q,i)=>{if(q)addItem({type:'weapon',id:q.id,price:q.price,bank:i,x:[60,62.7,65.4,68.1][i]*T,y:17*T})});
+    for(const x of[8,12.5,17])addDummy(x*T,12.8*T,x===12.5)}
+  L.start={x:CAMP,y:17*T};return L}
+function restock(){const used=[];W.trade=[0,1,2,3].map(i=>{const id=rollWeapon(3+i,.1*i,used);used.push(id);return{id,price:Math.round(RAR[WEAPONS[id].rar].price*rnd(1.1,1.5))}})}

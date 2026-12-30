@@ -3,7 +3,19 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=24" },
-  "scripts": { "start": "node server/index.js", "dev": "DATA_DIR=./data node --watch server/index.js", "preview": "node tools/build-preview.js", "test": "node --test test/*.test.js" },
-  "dependencies": { "ws": "^8.23.4" }
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "DATA_DIR=./data node --watch server/index.js",
+    "preview": "node tools/build-preview.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
 }

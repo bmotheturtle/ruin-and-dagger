@@ -1,22 +1,44 @@
-/* Stands in for public/net.js in the one-page test version. It runs the real server rules
-   (rooms.js and world.js) inside the page. These test buttons do not exist on the real server. */
-const tester = { id: 1, name: 'Tester' };
-async function api(path) { return { user: path === 'me' ? tester : null } }
-class Net {
+/* Stands in for public/net.js in the one-page test version. It runs the real server rules (rooms.js and world.js)
+   inside the page, solo. The test buttons below do not exist on the real server. */
+import { Rooms } from '../server/rooms.js';
+import { TICK, W, use, L } from '../shared/state.js';
+import { enter, nextLevel } from '../shared/step.js';
+import { hitMob } from '../shared/mobs.js';
+import { WEAPONS } from '../shared/weapons.js';
+const tester = { id: 1, name: 'Tester' }, KEY = 'ruin-dagger-test';
+export async function api(path) { return { user: path === 'me' ? tester : null } }
+let kept = { gold: 0, who: 'rogue', carry: null, runs: 0, wins: 0, coins: 0, kills: 0, best: null, level: null };
+try { Object.assign(kept, JSON.parse(localStorage.getItem(KEY) || '{}')) } catch {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(kept)) } catch {} };
+export class Net {
   static preview = true;
   constructor(on) { this.on = on }
+  /* server and browser share one page here, so each gets its own world back before it carries on */
+  as(fn) { const mine = W; fn(); if (mine) use(mine); while (this.post.length) { const m = this.post.shift(); this.on[m.t]?.(m) } }
+  post = [];
   open() {
-    const nothing = { runs: 0, wins: 0, coins: 0, kills: 0, best: null };
-    this.rooms = new Rooms({ stats: () => nothing, addRun() {} });
-    this.ws = { readyState: 1, bufferedAmount: 0, close() {}, send: s => { const m = JSON.parse(s); this.on[m.t]?.(m) } };
-    this.rooms.connect(this.ws, tester);
+    this.rooms = new Rooms({
+      stats: () => ({ ...kept }), kept: () => ({ ...kept }), keep: (_, o) => { Object.assign(kept, o); save() },
+      addRun: r => { kept.runs++; kept.kills += r.kills; if (r.result === 'win') kept.wins++; kept.level = Math.max(kept.level ?? 0, r.level); save() },
+    });
+    this.ws = { readyState: 1, bufferedAmount: 0, close() {}, send: s => { this.post.push(JSON.parse(s)) } };
+    this.as(() => this.rooms.connect(this.ws, tester));
     let due = performance.now();
-    setInterval(() => { const now = performance.now(); if (now - due > 250) due = now; while (due <= now) { this.rooms.tick(); due += 1000 / TICK } }, 4);
+    setInterval(() => { const now = performance.now(); if (now - due > 250) due = now; this.as(() => { while (due <= now) { this.rooms.tick(); due += 1000 / TICK } }) }, 4);
   }
-  send(o) { this.rooms?.message(this.ws, tester, JSON.parse(JSON.stringify(o))) }
+  send(o) { if (this.rooms) this.as(() => this.rooms.message(this.ws, tester, JSON.parse(JSON.stringify(o)))) }
   close() {}
-  cheat(kind) {
-    const H = this.rooms.at.get(1)?.world.heroes.get(1); if (!H || H.state !== 'ok') return;
-    if (kind === 'refill') Object.assign(H, { hp: MAX.hp, sh: MAX.sh, en: MAX.en, acd: 0, second: true }); else Object.assign(H, { hp: 1, sh: 0, quiet: 0 });
+  cheat(kind, what) { this.as(() => this.trick(kind, what)) }
+  trick(kind, what) {
+    const w = this.rooms.at.get(1)?.world, h = w?.hero(1); if (!h) return; use(w);
+    if (kind === 'refill') for (const q of w.heroes) Object.assign(q, { state: 'ok', hp: q.max, sh: q.maxSh, en: q.maxEn, acd: 0, second: true });
+    if (kind === 'low') Object.assign(h, { hp: 1, sh: 0, quiet: 0 });
+    if (kind === 'god') { h.god = !h.god; w.ev.push({ a: 0, e: ['say', h.god ? 'You can\'t be hurt' : 'You can be hurt', 1.5] }) }
+    if (kind === 'gold') { h.gold += 50; w.save(h) }
+    if (kind === 'give' && WEAPONS[what]) { h.slots[h.cur] = what; h.sw = -1 }
+    if (!w.run) return;
+    if (kind === 'beat') { w.marks = []; for (const m of [...w.mobs]) { m.safe = false; hitMob(m, 1e6, 0, 0, h) } }
+    if (kind === 'next') nextLevel();
+    if (kind === 'boss') enter(Math.floor(L.n / 5) * 5 + 4);
   }
 }

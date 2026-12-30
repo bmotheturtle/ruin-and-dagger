@@ -1,7 +1,9 @@
-/* Parties: who is in which run, and passing messages between sockets and the World. */
+/* Parties: who is playing together, and passing messages between sockets and the World. */
 import { randomInt } from 'node:crypto';
 import { World } from './world.js';
-import { MAX_PARTY, TICK, readInput } from '../shared/sim.js';
+import { MAX_PARTY, TICK } from '../shared/state.js';
+import { readInput } from '../shared/input.js';
+import { CIDS } from '../shared/heroes.js';
 
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', GRACE = 60e3, MAX_ROOMS = 50, SEND_EVERY = 2;
 
@@ -17,16 +19,16 @@ export class Rooms {
     ws.send(JSON.stringify({ t: 'hello', user, stats: this.store.stats(user.id) }));
     if (!room) return;
     const p = room.players.get(user.id), old = p.ws;
-    p.ws = ws; p.goneAt = 0; p.sent = {}; this.resetInput(room, p);
+    p.ws = ws; p.goneAt = 0; this.fresh(p); room.world.resetInput(p.id);
     if (old && old !== ws) old.close(4001, 'opened elsewhere');
     this.tellRoom(room); this.send(p, { t: 'start' });
-    if (room.result) this.send(p, { t: 'over', ...room.result });
+    if (room.result) this.send(p, { t: 'over', ...room.result, ...p.got });
   }
   disconnect(ws, user) {
     const p = this.at.get(user.id)?.players.get(user.id);
     if (p?.ws === ws) { p.ws = null; p.goneAt = Date.now(); this.tellRoom(this.at.get(user.id)) }
   }
-  resetInput(room, p) { const H = room.world.heroes.get(p.id); if (H) Object.assign(H, { queue: [], last: null, ack: 0 }) }
+  fresh(p) { p.sent = {}; p.items = new Map() } // send this player everything again
 
   /* ---------- messages ---------- */
   message(ws, user, m) {
@@ -40,14 +42,14 @@ export class Rooms {
         for (let k = 0; k < m.a.length; k++) { const inp = readInput(m.a[k], m.s + k); if (!inp) return false; inp.v = m.v; room.world.push(user.id, inp) }
         return;
       case 'solo': case 'create': {
-        if (room) return say('You are already in a run.');
+        if (room) return say('You are already playing.');
         if (this.rooms.size >= MAX_ROOMS) return say('The server is full. Try again soon.');
         let code; do code = Array.from({ length: 5 }, () => LETTERS[randomInt(LETTERS.length)]).join(''); while (this.rooms.has(code));
-        const r = { code, solo: m.t === 'solo', players: new Map(), world: new World(), paused: false, result: null };
+        const r = { code, solo: m.t === 'solo', players: new Map(), world: new World((id, o) => this.store.keep(id, o)), paused: false, result: null };
         this.rooms.set(code, r); return this.join(r, ws, user);
       }
       case 'join': {
-        if (room) return say('You are already in a run.');
+        if (room) return say('You are already playing.');
         const now = Date.now(), tries = (this.tries.get(user.id) || []).filter(t => now - t < 6e4);
         if (tries.length >= 10) return say('Too many tries. Wait a minute.');
         tries.push(now); this.tries.set(user.id, tries);
@@ -57,8 +59,14 @@ export class Rooms {
         return this.join(r, ws, user);
       }
       case 'leave': if (p) { this.leave(room, p); ws.send(JSON.stringify({ t: 'lobby', stats: this.store.stats(user.id) })) } return;
-      case 'restart': if (p && (room.world.over || room.solo)) this.restart(room); return;
-      case 'pause': if (p && room.solo) { room.paused = m.on === true; const H = room.world.heroes.get(p.id); if (H) H.queue = [] } return;
+      case 'go': // off on a run, from the teleporting table
+        if (m.helper != null && !CIDS.includes(m.helper)) return false;
+        if (!p || room.paused || room.world.run || !room.world.nearTable(p.id)) return;
+        if (room.world.start(m.helper)) for (const q of room.players.values()) { q.saved = false; q.began = room.world.tick }
+        return;
+      case 'camp': if (p && room.world.run && (room.result || room.solo)) this.toCamp(room); return;
+      case 'try': if (typeof m.w !== 'string') return false; if (p) room.world.tryWeapon(p.id, m.w); return;
+      case 'pause': if (p && room.solo) { room.paused = m.on === true; room.world.resetQueue(p.id) } return;
       case 'ping': if (!Number.isSafeInteger(m.n)) return false; ws.send(JSON.stringify({ t: 'pong', n: m.n })); return;
       default: return false; // anything unknown gets the socket closed
     }
@@ -66,11 +74,11 @@ export class Rooms {
 
   /* ---------- parties ---------- */
   join(room, ws, user) {
-    room.players.set(user.id, { id: user.id, name: user.name, ws, goneAt: 0, sent: {}, saved: false, began: room.world.tick });
-    this.at.set(user.id, room);
-    if (!room.world.over) room.world.add(user.id);
-    this.tellRoom(room); this.send(room.players.get(user.id), { t: 'start' });
-    if (room.result) this.send(room.players.get(user.id), { t: 'over', ...room.result, coins: 0, kills: 0 });
+    const p = { id: user.id, name: user.name, ws, goneAt: 0, sent: {}, items: new Map(), saved: false, began: room.world.tick, got: { coins: 0, kills: 0 } };
+    room.players.set(user.id, p); this.at.set(user.id, room);
+    if (!room.result) room.world.add(user.id, user.name, this.store.kept(user.id));
+    this.tellRoom(room); this.send(p, { t: 'start' });
+    if (room.result) this.send(p, { t: 'over', ...room.result, ...p.got });
   }
   tellRoom(room) {
     const members = [...room.players.values()].map(p => ({ id: p.id, name: p.name, on: !!p.ws }));
@@ -81,17 +89,18 @@ export class Rooms {
     room.world.remove(p.id); room.players.delete(p.id); this.at.delete(p.id);
     if (room.players.size) this.tellRoom(room); else this.rooms.delete(room.code);
   }
-  restart(room) {
+  toCamp(room) {
     for (const p of room.players.values()) this.save(room, p, 'left');
-    room.world = new World(); room.result = null; room.paused = false;
-    for (const p of room.players.values()) { p.sent = {}; p.saved = false; p.began = 0; room.world.add(p.id) }
+    room.world.camp(); room.result = null; room.paused = false;
+    for (const p of room.players.values()) { this.fresh(p); if (!room.world.hero(p.id)) room.world.add(p.id, p.name, this.store.kept(p.id)) }
     this.all(room, { t: 'start' });
   }
-  save(room, p, result) { // each player's part of a run is written once
-    const H = room.world.heroes.get(p.id); if (!H || p.saved) return;
-    p.saved = true; const seconds = Math.round((room.world.tick - p.began) / TICK);
-    if (result === 'left' && !H.kills && !H.coins) return; // nothing happened yet
-    this.store.addRun({ userId: p.id, result, coins: H.coins, kills: H.kills, party: room.players.size, seconds });
+  save(room, p, result) { // each player's part of a run is written once, and their gold with it
+    const w = room.world, h = w.hero(p.id); if (!h || !w.run || p.saved) return;
+    p.saved = true; const seconds = Math.round((w.tick - p.began) / TICK); w.bank(h);
+    p.got = { coins: h.earned, kills: h.kills, level: w.run.n, who: h.who, seconds };
+    if (result === 'left' && !h.kills && !h.earned) return; // nothing happened yet
+    this.store.addRun({ userId: p.id, result, coins: h.earned, kills: h.kills, party: room.players.size, seconds, level: w.run.n });
   }
 
   /* ---------- clock ---------- */
@@ -103,11 +112,8 @@ export class Rooms {
         if (!room.players.size || room.paused || room.result || ![...room.players.values()].some(p => p.ws)) continue;
         const w = room.world; w.step();
         if (w.over) {
-          const size = room.players.size; this.snapshot(room); room.result = { result: w.over, party: size };
-          for (const p of room.players.values()) {
-            this.save(room, p, w.over); const H = w.heroes.get(p.id);
-            this.send(p, { t: 'over', ...room.result, coins: H?.coins || 0, kills: H?.kills || 0, hp: H?.hp || 0, stats: this.store.stats(p.id) });
-          }
+          this.snapshot(room); room.result = { result: w.over, party: room.players.size };
+          for (const p of room.players.values()) { this.save(room, p, w.over); this.send(p, { t: 'over', ...room.result, ...p.got, stats: this.store.stats(p.id) }) }
         } else if (w.tick % SEND_EVERY === 0) this.snapshot(room);
       } catch (e) { // one broken run must not take the others down
         console.error('run', room.code, e);
@@ -117,14 +123,17 @@ export class Rooms {
     }
   }
   snapshot(room) {
-    const w = room.world, base = w.shared(), slow = Object.entries(w.slow()).map(([k, v]) => [k, v, JSON.stringify(v)]), ev = w.ev; w.ev = [];
+    const w = room.world, base = w.shared(), slow = Object.entries(w.slow()).map(([k, v]) => [k, v, JSON.stringify(v)]);
     for (const p of room.players.values()) {
-      const H = w.heroes.get(p.id); if (!H || p.ws?.readyState !== 1) continue;
-      if (p.ws.bufferedAmount > 262144) { p.sent = {}; continue } // slow connection: skip rather than pile up
-      const o = { t: 's', k: w.tick, a: H.ack, me: w.own(p.id), ...base }; if (ev.length) o.ev = ev;
+      if (!w.hero(p.id) || p.ws?.readyState !== 1) continue;
+      if (p.ws.bufferedAmount > 262144) { this.fresh(p); continue } // slow connection: skip rather than pile up
+      const o = { t: 's', k: w.tick, a: w.pads.get(p.id).ack, me: w.own(p.id), ...base }, ev = w.newsFor(p.id), it = w.items4(p.items);
+      if (ev.length) o.ev = ev; if (it) o.it = it;
       for (const [k, v, s] of slow) if (p.sent[k] !== s) { o[k] = v; p.sent[k] = s }
+      if (o.lv && !it) o.it = [[], []];
       this.send(p, o);
     }
+    w.ev = [];
   }
   close() { for (const room of this.rooms.values()) for (const p of room.players.values()) this.save(room, p, 'left') }
 }

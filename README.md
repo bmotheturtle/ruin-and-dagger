@@ -1,6 +1,6 @@
 # Ruin & Dagger
 
-A pixel art dungeon crawler for one to four players. One Node server runs the page, the accounts and the live multiplayer, and saves everything in one SQLite file.
+A pixel art dungeon crawler for one to four players: five characters, 56 weapons, three floors of five levels with random rooms, and a boss on every fifth level. One Node server runs the page, the accounts and the live multiplayer, and saves everything in one SQLite file.
 
 ## Run it on a server
 
@@ -69,12 +69,12 @@ This prints a new random password and signs them out everywhere.
 
 Needs Node 24. `npm install`, then `npm run dev` and open http://localhost:3000. `npm test` runs the tests.
 
-- `shared/sim.js`: movement, weapons, map and numbers, used by server and browser
-- `server/world.js`: mobs, damage, pickups, waves. The server decides all of it
+- `shared/`: the rules, used by server and browser. `weapons.js`, `heroes.js` (characters and abilities), `mobs.js` (monsters and bosses), `world.js` (themes, levels, camp), `step.js` (shots, pickups, rooms, runs), `input.js` and `state.js`
+- `server/world.js`: runs those rules for one party. The server decides every hit, drop, coin and win
 - `server/rooms.js`: parties. `server/auth.js`: accounts. `server/db.js`: SQLite
-- `public/game.js`: art, controls and menus
+- `public/game.js`: controls, prediction and smoothing. `render.js`, `art.js`, `draw.js` and `fx.js`: pictures and sounds. `menus.js`: menus
 - `npm run preview`: builds `dist/preview.html`, the solo game as one page that needs no server, for trying changes quickly
 
-Every push to `main` runs the tests and publishes `latest` to ghcr.io.
+Try bigger changes on a branch first. Every push to `main` runs the tests and publishes `latest` to ghcr.io.
 
-The font is Pixelify Sans, under the SIL Open Font License in `public/`.
+The menu font is VT323, under the SIL Open Font License in `public/`.
