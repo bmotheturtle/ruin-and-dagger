@@ -94,6 +94,11 @@ test('dash cooldown, energy and walls are enforced', () => {
   for (let t = 1; t <= 120; t++) { w.push(1, inp(t, -1, 0, 0, B.dash | B.fire)); w.step() }
   assert.equal(dashes, 2); assert.equal(shots, 3); assert.ok(h.x > 2 * T);
 });
+test('a backlog of inputs after a hiccup drains away', () => {
+  const w = new World(), h = w.add(1); let s = 0; for (let k = 0; k < 9; k++) w.push(1, inp(++s, 0, 0, 0, 0));
+  for (let t = 0; t < 600; t++) { w.push(1, inp(++s, 0, 0, 0, 0)); w.step() }
+  assert.ok(h.queue.length <= 3, String(h.queue.length));
+});
 test('bad inputs are refused', () => { for (const a of [null, [1, 2, 3], [1, 2, 3, 16], [128, 0, 0, 0], [NaN, 0, 0, 0], [0, 0, '1', 0], [0, 0, 1e9, 0]]) assert.equal(readInput(a, 1), null) });
 test('the browser prediction matches the server exactly', () => {
   const w = new World(), h = w.add(1), me = newHero(h.x, h.y), local = { gates: makeGates(), props: makeProps() };

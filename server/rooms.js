@@ -59,6 +59,7 @@ export class Rooms {
       case 'leave': if (p) { this.leave(room, p); ws.send(JSON.stringify({ t: 'lobby', stats: this.store.stats(user.id) })) } return;
       case 'restart': if (p && (room.world.over || room.solo)) this.restart(room); return;
       case 'pause': if (p && room.solo) { room.paused = m.on === true; const H = room.world.heroes.get(p.id); if (H) H.queue = [] } return;
+      case 'ping': if (!Number.isSafeInteger(m.n)) return false; ws.send(JSON.stringify({ t: 'pong', n: m.n })); return;
       default: return false; // anything unknown gets the socket closed
     }
   }

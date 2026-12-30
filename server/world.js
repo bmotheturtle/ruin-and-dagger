@@ -1,5 +1,5 @@
 /* One dungeon run. The server alone decides hits, damage, pickups, waves and winning. */
-import { TAU, clamp, DT, T, MAX, ROOM, STAIRS, B, makeGates, makeProps, WEAPONS, weaponOf, blocked, move, newHero, stepHero } from '../shared/sim.js';
+import { TAU, clamp, DT, TICK, T, MAX, ROOM, STAIRS, B, makeGates, makeProps, WEAPONS, weaponOf, blocked, move, newHero, stepHero } from '../shared/sim.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a), r2 = v => Math.round(v * 100) / 100;
 const WAVES = [['slime', 'slime', 'slime', 'slime', 'shroom'], ['slime', 'slime', 'slime', 'shroom', 'shroom', 'shroom']];
@@ -18,7 +18,7 @@ export class World {
 
   add(id) {
     const i = this.heroes.size, H = newHero(4 * T, (10.5 + [0, 1.2, -1.2, 2.2][i % 4]) * T);
-    Object.assign(H, { id, coins: 0, kills: 0, queue: [], last: null, ack: 0, held: 0, struck: new Set() });
+    Object.assign(H, { id, coins: 0, kills: 0, queue: [], last: null, ack: 0, held: 0, low: Infinity, watch: 0, struck: new Set() });
     if (this.room > 0) { // joined late: appear beside someone who is still up
       const mate = [...this.heroes.values()].find(h => h.state === 'ok');
       if (mate) { H.x = mate.x; H.y = mate.y } else { H.x = ROOM.x0 + 3 * T; H.y = 10.5 * T }
@@ -45,6 +45,12 @@ export class World {
     }
   }
   next(H) {
+    /* after a network hiccup, inputs can sit waiting and make every hit late. If some have waited for a whole second, drop one. */
+    H.low = Math.min(H.low, H.queue.length);
+    if (++H.watch >= TICK) {
+      if (H.low > 2) { const skip = H.queue.shift(); H.queue[0].b |= skip.b & ~B.fire }
+      H.low = Infinity; H.watch = 0;
+    }
     const q = H.queue.shift();
     if (q) { H.ack = q.s; H.last = q; H.held = 0; return q }
     if (H.last && H.held++ < HOLD) return { ...H.last, b: H.last.b & B.fire };
@@ -227,7 +233,7 @@ export class World {
     };
   }
   own(id) {
-    const { queue, last, held, struck, id: _i, ack, kills, ...h } = this.heroes.get(id);
+    const { queue, last, held, low, watch, struck, id: _i, ack, kills, ...h } = this.heroes.get(id);
     for (const k in h) if (typeof h[k] === 'number') h[k] = Math.round(h[k] * 1e4) / 1e4;
     return h;
   }

@@ -2,7 +2,7 @@
    The server has the final say on everything that matters. */
 import{TAU,clamp,DT,TICK,T,MW,MH,FL,WL,cell,ROOM,STAIRS,MAX,B,CHARACTERS,WEAPONS,blocked,makeGates,makeProps,newHero,stepHero,packInput,readInput,pivot}from'/shared/sim.js';
 import{api,Net}from'/net.js';
-const $=i=>document.getElementById(i),cv=$('g'),main=cv.getContext('2d');
+const $=i=>document.getElementById(i),cv=$('g'),main=cv.getContext('2d',{alpha:false});
 const rnd=(a,b)=>a+Math.random()*(b-a);
 const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
 let touch=matchMedia('(pointer: coarse)').matches;
@@ -13,7 +13,19 @@ const r=(x,y,w,h,f)=>{c.fillStyle=f;c.fillRect(Math.round(x),Math.round(y),w,h)}
 const mk=(w,h,fn)=>{const k=document.createElement('canvas');k.width=w;k.height=h;const o=c;c=k.getContext('2d');fn();c=o;return k};
 const flipped=s=>{const k=document.createElement('canvas');k.width=s.width;k.height=s.height;const x=k.getContext('2d');x.scale(-1,1);x.drawImage(s,-s.width,0);return k};
 const P={k:'#1a1622',s:'#f0c49a',S:'#cf9a70',h:'#c8602b',H:'#e5874a',t:'#2f8f8a',T:'#226b6b',b:'#8a5a3a',B:'#4a3020',y:'#f0c750',e:'#5fd068',E:'#3da650',w:'#f4f4f0',g:'#a3abbc',G:'#666e80',u:'#8fe0f8',r:'#d8404a',R:'#8f2434',n:'#e6dfc8',N:'#b3a98a'};
-const spr=(a,x,y,fl,m)=>a.forEach((row,j)=>[...row].forEach((ch,i)=>{const f=(m&&m[ch])||P[ch];if(f)r(x+i,y+j,1,1,fl&&ch!=='k'?'#ffffff':f)}));
+/* small pictures are painted once and kept: drawing one image is far cheaper than dozens of squares */
+const kept=new Map();
+function keep(key,w,h,fn){
+  let k=kept.get(key);
+  if(k)kept.delete(key);else{k=mk(w,h,fn);if(kept.size>=400)kept.delete(kept.keys().next().value)}
+  kept.set(key,k);return k;
+}
+const ids=new Map(),idOf=a=>{let n=ids.get(a);if(!n)ids.set(a,n=ids.size+1);return n};
+const spr=(a,x,y,fl,m)=>{
+  if(c!==main)return paint(a,x,y,fl,m);
+  c.drawImage(keep('s'+idOf(a)+(fl?'!':'')+(m?JSON.stringify(m):''),a[0].length,a.length,()=>paint(a,0,0,fl,m)),Math.round(x),Math.round(y));
+};
+const paint=(a,x,y,fl,m)=>a.forEach((row,j)=>[...row].forEach((ch,i)=>{const f=(m&&m[ch])||P[ch];if(f)r(x+i,y+j,1,1,fl&&ch!=='k'?'#ffffff':f)}));
 const HEAD=["....kkkkkk....","..kkhhhhhhkk..",".khhHHhhhhhhk.",".khHhhhhhhhhk.",".khhhhhhhhhhk.",".khhhsshhsshk.",".khhssssssshk.",".khssksssks"+"hk",".khssksssks"+"hk",".kksssssssskk."];
 const CLOAK=["..kkTTyyTTkk..",".kTttttttttTk.",".kTttttttttTk.","kTttttttttttTk","kTtttTttTtttTk","kTtttTttTtttTk","kTttTtttttTtTk","kkTTTkTTTkTTkk"];
 const SLIME=["....kkkkkk....","..kkeeeeeekk..",".keewweeeeeek.",".kewweeeeeeek.","keeeeeeeeeeeek","keeekkeekkeeek","keeekkeekkeeek","keeeeeeeeeeeEk","kEeeeekkeeeeEk","kEEEEEEEEEEEEk",".kkkkkkkkkkkk."];
@@ -25,10 +37,17 @@ const GEM=["..kkk..",".kuuuk.","kuwuuuk","kuuuuuk",".kuuuk.","..kuk..","...k..."
 const COIN=[".kkk.","kywyk","kyyyk","kyyyk",".kkk."];
 const FONT={A:'25755',B:'65656',C:'34443',D:'65556',E:'74647',F:'74644',G:'34553',H:'55755',I:'72227',J:'11152',K:'55655',L:'44447',M:'57755',N:'65555',O:'75557',P:'65644',Q:'25563',R:'65655',S:'34216',T:'72222',U:'55557',V:'55552',W:'55775',X:'55255',Y:'55222',Z:'71247',0:'75557',1:'26227',2:'71747',3:'71717',4:'55711',5:'74717',6:'74757',7:'71122',8:'75757',9:'75717','+':'02720','-':'00700','/':'11244','!':'22202',':':'02020','.':'00002'};
 function text(s,x,y,col='#f7ead2',mid=true){
-  s=String(s).toUpperCase();x=Math.round(x-(mid?(s.length*4-1)/2:0));y=Math.round(y);
-  for(const pass of[0,1])[...s].forEach((ch,i)=>{const g=FONT[ch];if(g)for(let j=0;j<5;j++)for(let k=0;k<3;k++)if(+g[j]>>(2-k)&1){if(pass)r(x+i*4+k,y+j,1,1,col);else r(x+i*4+k-1,y+j-1,3,3,P.k)}});
+  s=String(s).toUpperCase();const w=s.length*4-1;if(w<1)return;
+  x=Math.round(x-(mid?w/2:0));y=Math.round(y);
+  c.drawImage(keep('t'+col+s,w+2,7,()=>{
+    for(const pass of[0,1])[...s].forEach((ch,i)=>{const g=FONT[ch];if(g)for(let j=0;j<5;j++)for(let k=0;k<3;k++)if(+g[j]>>(2-k)&1){if(pass)r(1+i*4+k,1+j,1,1,col);else r(i*4+k,j,3,3,P.k)}});
+  }),x-1,y-1);
 }
-const disc=(x,y,R,f)=>{for(let j=-R;j<=R;j++){const h=Math.floor(Math.sqrt(R*R-j*j+.5));r(x-h,y+j,h*2+1,1,f)}};
+const disc=(x,y,R,f)=>{
+  if(c!==main)return dot(x,y,R,f);
+  c.drawImage(keep('d'+R+f,R*2+3,R*2+3,()=>dot(R+1,R+1,R,f)),Math.round(x)-R-1,Math.round(y)-R-1);
+};
+const dot=(x,y,R,f)=>{for(let j=-R;j<=R;j++){const h=Math.floor(Math.sqrt(R*R-j*j+.5));r(x-h,y+j,h*2+1,1,f)}};
 /* ---------- hero frames ---------- */
 const CYC=[[4,0],[1,0],[-2,0],[-4,1],[-1,2],[3,1]],BOB=[0,-1,0,0,-1,0],SWAY=[0,-1,-2,-2,-1,0];
 function still(x,y,far){r(x,y,4,6,P.k);r(x+3,y+3,2,3,P.k);r(x+1,y,2,4,far?'#5f3f2b':P.b);r(x+1,y+4,3,1,far?'#33211a':P.B)}
@@ -70,7 +89,11 @@ const ART={
 };
 for(const id in ART){const a=ART[id];Object.assign(WEAPONS[id],a);a.pic=WEAPONS[id].pic=mk(a.icon[0].length,a.icon.length,()=>spr(a.icon,0,0))}
 CHARACTERS.wanderer.ability.icon=DASHICON;
-function drawSword(hx,hy,a){
+/* weapons turn in 128 steps, less than half an art pixel apart at the tip */
+const turn=a=>((Math.round(a/TAU*128)%128)+128)%128;
+function drawSword(x,y,a){const n=turn(a);c.drawImage(keep('w'+n,39,39,()=>paintSword(19,19,n/128*TAU)),x-19,y-19)}
+function drawGun(w,x,y,a,flip){const n=turn(a);c.drawImage(keep('g'+w.name+n+(flip?'<':''),39,39,()=>paintGun(w,19,19,n/128*TAU,flip)),x-19,y-19)}
+function paintSword(hx,hy,a){
   const cs=Math.cos(a),sn=Math.sin(a),part=(u,v)=>{
     if(u>=-3.5&&u<-.5&&Math.abs(v)<=.8)return P.b;
     if(u>=-.5&&u<1.2&&Math.abs(v)<=2.6)return P.y;
@@ -82,7 +105,7 @@ function drawSword(hx,hy,a){
     if(f)r(hx+i,hy+j,1,1,f);else if(at(i+1,j)||at(i-1,j)||at(i,j+1)||at(i,j-1))r(hx+i,hy+j,1,1,P.k);
   }
 }
-function drawGun(w,px,py,a,flip){
+function paintGun(w,px,py,a,flip){
   const cs=Math.cos(a),sn=Math.sin(a);
   for(let y=-18;y<=18;y++)for(let x=-18;x<=18;x++){
     const u=Math.round(x*cs+y*sn);let v=Math.round(-x*sn+y*cs);if(flip)v=-v;
@@ -306,8 +329,12 @@ function camera(dt){
 let VW=320,VH=180,SC=3;
 function size(){
   const d=window.devicePixelRatio||1,w=innerWidth*d,h=innerHeight*d;
-  SC=Math.max(1,Math.round(Math.min(w,h)/(w>h?185:195)));VW=Math.ceil(w/SC);VH=Math.ceil(h/SC);
-  cv.width=VW*SC;cv.height=VH*SC;cv.style.width=VW*SC/d+'px';cv.style.height=VH*SC/d+'px';
+  /* big = screen pixels per art pixel. On very sharp screens the picture is drawn at a half or a third
+     of that and enlarged exactly, which looks the same with a fraction of the work. */
+  let big=Math.max(1,Math.round(Math.min(w,h)/(w>h?185:195))),k=1;
+  if(big>=6){k=big>=9?3:2;big=Math.max(k*3,Math.round(Math.min(w,h)/(w>h?185:195)/k)*k)}
+  SC=big/k;VW=Math.ceil(w/big);VH=Math.ceil(h/big);
+  cv.width=VW*SC;cv.height=VH*SC;cv.style.width=VW*big/d+'px';cv.style.height=VH*big/d+'px';
 }
 const ui=()=>({stick:[38,VH-40],fire:[VW-32,VH-34],grab:[VW-73,VH-20],skill:touch?[VW-74,VH-52]:[Math.round(VW/2)+45,VH-14],slots:touch?[VW-68,VH-92]:[Math.round(VW/2)-45,VH-25],pause:[VW-20,5]});
 const shade=(x,y,w,h=3)=>r(x-w/2,y-1,w,h,'rgba(28,24,36,.32)');
@@ -484,7 +511,8 @@ const el=(tag,o={},...kids)=>{const n=Object.assign(document.createElement(tag),
 const help=()=>touch?[['Move','Drag on the left side'],['Attack','Hold the right side. It aims for you, or drag to aim'],['Dash','Tap the blue button. Nothing can hurt you while dashing'],['Swap','Tap the weapon boxes'],['Pick up','Stand by a weapon, tap Grab']]:[['Move','WASD or arrow keys'],['Attack','Hold left click or Space'],['Dash','Shift or K. Nothing can hurt you while dashing'],['Swap','Q or right click'],['Pick up','E'],['Menu','P']];
 const pairs=l=>el('dl',{},...l.flatMap(([a,b])=>[el('dt',{textContent:a}),el('dd',{textContent:b})]));
 const btn=(textContent,onclick,go)=>el('button',{type:'button',textContent,onclick,className:go?'go':''});
-let warn=null;
+let warn=null,fps=0,ping=null;
+const speed=()=>fps&&ping!==null?para(`Running at ${fps} frames a second, ${ping} ms to the server and back.`):null;
 function show(title,...kids){
   letGo();warn=el('p',{className:'warn',hidden:true});warn.setAttribute('role','alert');
   $('box').replaceChildren(el('h1',{textContent:title}),...kids.filter(Boolean),warn);$('menu').hidden=false;
@@ -520,7 +548,7 @@ function lobby(note){
 }
 function pause(){
   phase='pause';if(party?.solo)net.send({t:'pause',on:true});
-  show(party?.solo?'Paused':'Menu',party&&!party.solo&&partyNote(),pairs(help()),row(btn('Keep playing',resume,1),party?.solo&&btn('Restart',()=>net.send({t:'restart'}))||'',btn('Leave run',()=>net.send({t:'leave'}))));
+  show(party?.solo?'Paused':'Menu',party&&!party.solo&&partyNote(),pairs(help()),speed(),row(btn('Keep playing',resume,1),party?.solo&&btn('Restart',()=>net.send({t:'restart'}))||'',btn('Leave run',()=>net.send({t:'leave'}))));
 }
 const partyNote=()=>el('p',{},'Party code ',el('strong',{textContent:party.code}),`. Playing: ${party.members.map(m=>m.name+(m.on?'':' (away)')).join(', ')}. The game keeps going while this is open.`);
 function resume(){phase='play';if(party?.solo)net.send({t:'pause',on:false});hide()}
@@ -542,6 +570,7 @@ const net=new Net({
   start:begin,s:onSnap,over:finished,
   lobby(m){stats=m.stats;lobby(m.m)},
   err(m){complain(m.m)},
+  pong(m){ping=Math.max(0,Math.round(performance.now()-m.n))},
   lost(){if(!user)return;phase='menu';live=false;show('Reconnecting',para('The connection dropped. Your place is held for a minute.'))},
   moved(){live=false;phase='menu';show('Open somewhere else',para('This account started playing in another tab or device.'),row(btn('Play here',()=>net.open(),1)))},
   out(){user=null;live=false;signIn('Please log in again.')},
@@ -549,10 +578,12 @@ const net=new Net({
 
 
 /* ---------- loop ---------- */
-let last=0;
+let last=0,frames=0,since=0;
+setInterval(()=>{if(live&&phase==='play')net.send({t:'ping',n:Math.round(performance.now())})},2000);
 function loop(t){
   requestAnimationFrame(loop);
   const dt=Math.min(.1,(t-last)/1000||0);last=t;
+  if(phase==='play'){frames++;if(t-since>1000){if(t-since<2000)fps=Math.round(frames*1000/(t-since));since=t;frames=0}}
   if(!(phase==='pause'&&party?.solo)){if(phase==='menu')time+=dt;else update(dt);camera(dt)}
   draw();
 }
