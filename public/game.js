@@ -509,18 +509,23 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&phase==='p
 /* ---------- menus ---------- */
 const el=(tag,o={},...kids)=>{const n=Object.assign(document.createElement(tag),o);n.append(...kids);return n};
 const help=()=>touch?[['Move','Drag on the left side'],['Attack','Hold the right side. It aims for you, or drag to aim'],['Dash','Tap the blue button. Nothing can hurt you while dashing'],['Swap','Tap the weapon boxes'],['Pick up','Stand by a weapon, tap Grab']]:[['Move','WASD or arrow keys'],['Attack','Hold left click or Space'],['Dash','Shift or K. Nothing can hurt you while dashing'],['Swap','Q or right click'],['Pick up','E'],['Menu','P']];
+/* on small screens the controls get their own page, so the buttons always fit */
+const small=()=>innerWidth<500||innerHeight<520;
+let again=null,wasSmall=small(); /* again = redraws the open menu when the phone is turned */
+const controls=()=>small()?null:pairs(help());
+const howTo=back=>small()?btn('How to play',()=>{show('How to play',pairs(help()),row(btn('Back',back,1)));again=null}):null;
 const pairs=l=>el('dl',{},...l.flatMap(([a,b])=>[el('dt',{textContent:a}),el('dd',{textContent:b})]));
 const btn=(textContent,onclick,go)=>el('button',{type:'button',textContent,onclick,className:go?'go':''});
 let warn=null,fps=0,ping=null;
 const speed=()=>fps&&ping!==null?para(`Running at ${fps} frames a second${Net.preview?'':`, ${ping} ms to the server and back`}.`):null;
 function show(title,...kids){
-  letGo();warn=el('p',{className:'warn',hidden:true});warn.setAttribute('role','alert');
+  letGo();again=null;warn=el('p',{className:'warn',hidden:true});warn.setAttribute('role','alert');
   $('box').replaceChildren(el('h1',{textContent:title}),...kids.filter(Boolean),warn);$('menu').hidden=false;
-  $('box').querySelector('input,button')?.focus({preventScroll:true});
+  $('menu').scrollTop=0;$('box').querySelector(touch?'button':'input,button')?.focus({preventScroll:true}); /* no surprise keyboard on phones */
 }
 const complain=s=>{if(warn&&!$('menu').hidden){warn.textContent=s;warn.hidden=!s}else say(s,3)};
 const hide=()=>{$('menu').hidden=true;cv.focus({preventScroll:true})};
-const row=(...b)=>el('div',{className:'bt'},...b);
+const row=(...b)=>el('div',{className:'bt'},...b.filter(Boolean));
 const para=s=>el('p',{textContent:s});
 const clockText=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
 function signIn(note){
@@ -532,7 +537,7 @@ function signIn(note){
     busy=true;complain('');
     try{user=(await api(path,{name:name.value,password:pw.value})).user;pw.value='';net.open()}catch(e){complain(e.message)}finally{busy=false}
   };
-  const f=el('form',{onsubmit:e=>{e.preventDefault();go('login')}},el('label',{},'Name',name),el('label',{},'Password (8 or more characters)',pw),row(el('button',{type:'submit',className:'go',textContent:'Log in'}),btn('Create account',()=>go('register'))));
+  const f=el('form',{className:'auth',onsubmit:e=>{e.preventDefault();go('login')}},el('label',{},'Name',name),el('label',{},'Password (8+ characters)',pw),row(el('button',{type:'submit',className:'go',textContent:'Log in'}),btn('Create account',()=>go('register'))));
   show('Ruin & Dagger',para('Log in to play alone or with up to three friends.'),f);if(note)complain(note);
 }
 function lobby(note){
@@ -540,16 +545,17 @@ function lobby(note){
   cam.x=ROOM.x0+11*T;cam.y=ROOM.y0+8*T;
   const code=el('input',{maxLength:5,autocomplete:'off',autocapitalize:'characters',spellcheck:false,placeholder:'ABCDE'});code.setAttribute('aria-label','Party code');
   const s=stats||{runs:0,wins:0,coins:0,kills:0};
-  if(Net.preview)show('Ruin & Dagger',para('Test version. It runs on this device, solo only, and nothing is saved.'),row(btn('Play',()=>net.send({t:'solo'}),1)),pairs(help()));
+  if(Net.preview)show('Ruin & Dagger',para('Test version. It runs on this device, solo only, and nothing is saved.'),row(btn('Play',()=>net.send({t:'solo'}),1),howTo(lobby)),controls());
   else show('Ruin & Dagger',para(`Welcome, ${user.name}. Runs ${s.runs}, cleared ${s.wins}, kills ${s.kills}, coins ${s.coins}${s.best!=null?', best time '+clockText(s.best):''}.`),
     row(btn('Play alone',()=>net.send({t:'solo'}),1),btn('Start a party',()=>net.send({t:'create'}))),
     el('form',{className:'join',onsubmit:e=>{e.preventDefault();net.send({t:'join',code:code.value})}},code,el('button',{type:'submit',textContent:'Join party'})),
-    pairs(help()),row(btn('Log out',async()=>{try{await api('logout',{})}catch{}net.close();user=null;signIn()})));
-  if(note)complain(note);
+    controls(),row(howTo(lobby),btn('Log out',async()=>{try{await api('logout',{})}catch{}net.close();user=null;signIn()})));
+  again=lobby;if(note)complain(note);
 }
 function pause(){
   phase='pause';if(party?.solo)net.send({t:'pause',on:true});
-  show(party?.solo?'Paused':'Menu',party&&!party.solo&&partyNote(),pairs(help()),speed(),row(btn('Keep playing',resume,1),party?.solo&&btn('Restart',()=>net.send({t:'restart'}))||'',btn('Leave run',()=>net.send({t:'leave'})),...(Net.preview?[btn('Refill everything',()=>{net.cheat('refill');resume()}),btn('Down to one heart',()=>{net.cheat('low');resume()})]:[])));
+  show(party?.solo?'Paused':'Menu',party&&!party.solo&&partyNote(),controls(),speed(),row(btn('Keep playing',resume,1),party?.solo&&btn('Restart',()=>net.send({t:'restart'})),btn('Leave run',()=>net.send({t:'leave'})),howTo(pause),...(Net.preview?[btn('Refill everything',()=>{net.cheat('refill');resume()}),btn('Down to one heart',()=>{net.cheat('low');resume()})]:[])));
+  again=pause;
 }
 const partyNote=()=>el('p',{},'Party code ',el('strong',{textContent:party.code}),`. Playing: ${party.members.map(m=>m.name+(m.on?'':' (away)')).join(', ')}. The game keeps going while this is open.`);
 function resume(){phase='play';if(party?.solo)net.send({t:'pause',on:false});hide()}
@@ -588,6 +594,7 @@ function loop(t){
   if(!(phase==='pause'&&party?.solo)){if(phase==='menu')time+=dt;else update(dt);camera(dt)}
   draw();
 }
-addEventListener('resize',size);size();cam.x=ROOM.x0+11*T;cam.y=ROOM.y0+8*T;
+const fit=()=>{size();if(small()!==wasSmall){wasSmall=small();again?.()}};
+addEventListener('resize',fit);visualViewport?.addEventListener('resize',fit);size();cam.x=ROOM.x0+11*T;cam.y=ROOM.y0+8*T;
 requestAnimationFrame(loop);
 try{user=(await api('me')).user;if(user)net.open();else signIn()}catch(e){signIn(e.message)}
