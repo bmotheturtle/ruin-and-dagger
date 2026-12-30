@@ -1,0 +1,19 @@
+services:
+  ruin-and-dagger:
+    image: ghcr.io/bmotheturtle/ruin-and-dagger:latest
+    container_name: ruin-and-dagger
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    volumes:
+      - ruin-data:/data
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: [/tmp]
+    environment:
+      # Set to "1" only when a reverse proxy (Caddy, nginx, Traefik) sits in front.
+      # It must then be the only way in, so change the port above to "127.0.0.1:3000:3000".
+      TRUST_PROXY: "0"
+volumes:
+  ruin-data:
