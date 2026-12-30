@@ -512,7 +512,7 @@ const help=()=>touch?[['Move','Drag on the left side'],['Attack','Hold the right
 const pairs=l=>el('dl',{},...l.flatMap(([a,b])=>[el('dt',{textContent:a}),el('dd',{textContent:b})]));
 const btn=(textContent,onclick,go)=>el('button',{type:'button',textContent,onclick,className:go?'go':''});
 let warn=null,fps=0,ping=null;
-const speed=()=>fps&&ping!==null?para(`Running at ${fps} frames a second, ${ping} ms to the server and back.`):null;
+const speed=()=>fps&&ping!==null?para(`Running at ${fps} frames a second${Net.preview?'':`, ${ping} ms to the server and back`}.`):null;
 function show(title,...kids){
   letGo();warn=el('p',{className:'warn',hidden:true});warn.setAttribute('role','alert');
   $('box').replaceChildren(el('h1',{textContent:title}),...kids.filter(Boolean),warn);$('menu').hidden=false;
@@ -540,7 +540,8 @@ function lobby(note){
   cam.x=ROOM.x0+11*T;cam.y=ROOM.y0+8*T;
   const code=el('input',{maxLength:5,autocomplete:'off',autocapitalize:'characters',spellcheck:false,placeholder:'ABCDE'});code.setAttribute('aria-label','Party code');
   const s=stats||{runs:0,wins:0,coins:0,kills:0};
-  show('Ruin & Dagger',para(`Welcome, ${user.name}. Runs ${s.runs}, cleared ${s.wins}, kills ${s.kills}, coins ${s.coins}${s.best!=null?', best time '+clockText(s.best):''}.`),
+  if(Net.preview)show('Ruin & Dagger',para('Test version. It runs on this device, solo only, and nothing is saved.'),row(btn('Play',()=>net.send({t:'solo'}),1)),pairs(help()));
+  else show('Ruin & Dagger',para(`Welcome, ${user.name}. Runs ${s.runs}, cleared ${s.wins}, kills ${s.kills}, coins ${s.coins}${s.best!=null?', best time '+clockText(s.best):''}.`),
     row(btn('Play alone',()=>net.send({t:'solo'}),1),btn('Start a party',()=>net.send({t:'create'}))),
     el('form',{className:'join',onsubmit:e=>{e.preventDefault();net.send({t:'join',code:code.value})}},code,el('button',{type:'submit',textContent:'Join party'})),
     pairs(help()),row(btn('Log out',async()=>{try{await api('logout',{})}catch{}net.close();user=null;signIn()})));
@@ -548,7 +549,7 @@ function lobby(note){
 }
 function pause(){
   phase='pause';if(party?.solo)net.send({t:'pause',on:true});
-  show(party?.solo?'Paused':'Menu',party&&!party.solo&&partyNote(),pairs(help()),speed(),row(btn('Keep playing',resume,1),party?.solo&&btn('Restart',()=>net.send({t:'restart'}))||'',btn('Leave run',()=>net.send({t:'leave'}))));
+  show(party?.solo?'Paused':'Menu',party&&!party.solo&&partyNote(),pairs(help()),speed(),row(btn('Keep playing',resume,1),party?.solo&&btn('Restart',()=>net.send({t:'restart'}))||'',btn('Leave run',()=>net.send({t:'leave'})),...(Net.preview?[btn('Refill everything',()=>{net.cheat('refill');resume()}),btn('Down to one heart',()=>{net.cheat('low');resume()})]:[])));
 }
 const partyNote=()=>el('p',{},'Party code ',el('strong',{textContent:party.code}),`. Playing: ${party.members.map(m=>m.name+(m.on?'':' (away)')).join(', ')}. The game keeps going while this is open.`);
 function resume(){phase='play';if(party?.solo)net.send({t:'pause',on:false});hide()}

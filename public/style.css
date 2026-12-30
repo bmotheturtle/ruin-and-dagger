@@ -24,3 +24,4 @@ input::placeholder{color:#a27a78}
 .join{display:flex;gap:8px;margin-top:10px}.join input{flex:1;min-width:0;margin:0;text-transform:uppercase}
 .warn{margin:12px 0 0;padding:6px 10px;background:#8f2434;color:#fff}
 strong{color:#f0c750;letter-spacing:1px}
+.bt+dl{margin-top:14px}

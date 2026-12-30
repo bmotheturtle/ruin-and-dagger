@@ -73,6 +73,7 @@ Needs Node 24. `npm install`, then `npm run dev` and open http://localhost:3000.
 - `server/world.js`: mobs, damage, pickups, waves. The server decides all of it
 - `server/rooms.js`: parties. `server/auth.js`: accounts. `server/db.js`: SQLite
 - `public/game.js`: art, controls and menus
+- `npm run preview`: builds `dist/preview.html`, the solo game as one page that needs no server, for trying changes quickly
 
 Every push to `main` runs the tests and publishes `latest` to ghcr.io.
 
