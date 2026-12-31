@@ -1,6 +1,6 @@
 /* Draws the world and everything on the screen. Nothing here changes the game. */
 import { RAR, WEAPONS, pivot } from '/shared/weapons.js';
-import { L, TAU, W, clamp, pick, rnd } from '/shared/state.js';
+import { GAPS, GAPW, L, TAU, W, clamp, pick, rnd } from '/shared/state.js';
 import { ABICON, ANVIL, BADGE, BARREL, CASH, CHESTART, COIN, COINS, CRATE, CROWN, CRYSB, CRYSP, DEADTREE, ENCHUNK, EPOT, GEM, GHOSTS, GOLDCHUNK, GRAVE, HEART, HPOT, ICEROCK, PARTART, PINE, SHIELDI, drawRot, frames, icon, mobArt, pillar, treeArt } from '/art.js';
 import { G, INK, P, SAFE, SET, VH, VW, begin, c, cam, disc, label, look, mk, pic, pline, r, ringPx, snap, sub, sx_, sy_, text, textW, tint } from '/draw.js';
 import { aimOf } from '/shared/mobs.js';
@@ -206,6 +206,11 @@ function drawCircle(z){ /* priest's blessed circle */
   for(let k=0;k<8;k++){const A=P8(k,-a*.7,R*.42),B=P8(k,-a*.7,R*.68);pline(...A,...B,'#ffe58a');const C=P8(k,-a*.7,R-3.5);r(C[0]-1,C[1]-1,3,2,'#fff6c8')}
   ringPx(x,y,6,'#fff6c8',2,Math.floor(-a*16),s);r(x-1,y-1,3,2,'#ffffff');
   for(let i=0;i<7;i++){const u=(W.time*.6+i/7)%1,k=i*2.4;r(x+Math.cos(k)*R*.8,y+Math.sin(k)*R*.5-u*20,1,2,i%2?'#ffe58a':'#fff')}c.globalAlpha=1}
+/* a shockwave: bright where it hurts, clean gaps where you can slip through. While it winds up, faint arcs show where it will go */
+function drawWave(w){
+  const col=w.col||L.theme.fire[1],s=TAU/GAPS,arc=(R,f,gap=0,off=0)=>{c.fillStyle=f;for(let k=0;k<GAPS;k++){const a0=w.g+k*s+GAPW,n=Math.ceil((s-GAPW*2)*R);for(let i=0;i<=n;i++)if(!gap||((i+off)%gap+gap)%gap<gap/2){const a=a0+i/R;c.fillRect(Math.round(w.x+Math.cos(a)*R),Math.round(w.y+Math.sin(a)*R*.8),2,2)}}};
+  if(w.wait>0){const q=1-Math.min(1,w.wait/.9);c.globalAlpha=.25+.45*q;for(let i=0;i<4;i++)if(i<=q*5)arc(28+i*18,col,8,Math.floor(-W.time*16));c.globalAlpha=1;return}
+  c.globalAlpha=.3;arc(Math.max(4,w.R-7),col,4);c.globalAlpha=.6;arc(w.R-4,col);c.globalAlpha=1;arc(w.R-2,col);arc(w.R,'#ffffff')}
 function drawWorld(){
   const o=0,sx=Math.max(0,Math.floor(cam.ox)-1),sy=Math.max(0,Math.floor(cam.oy)-1),sw=Math.min(L.ground.width-sx,VW+3),sh=Math.min(L.ground.height-sy,VH+3);
   if(sw>0&&sh>0)c.drawImage(L.ground,sx,sy,sw,sh,sx,sy,sw,sh);
@@ -214,7 +219,7 @@ function drawWorld(){
     else{c.globalAlpha=.3*f;disc(z.x,z.y,z.R,'#c23f22');c.globalAlpha=f;for(let i=0;i<Math.round(z.R*.7);i++){const a=i*2.4,q=z.R*Math.sqrt(((i*53)%97)/97)*.9,u=(W.time*2.2+i*.37)%1;r(z.x+Math.cos(a)*q-1,z.y+Math.sin(a)*q-u*7,2,3-(u>.6?1:0),u<.4?'#fff0a0':u<.75?'#f0c750':'#f28a3a')}c.globalAlpha=1}}
   for(const z of W.circles)drawCircle(z);
   for(const w of W.warns){const q=1-w.t/w.t0;c.globalAlpha=w.soft?.22:.16+.2*q;disc(w.x,w.y,w.soft?w.R:w.R*q,w.col);c.globalAlpha=1;if(!w.soft)ringPx(w.x,w.y,w.R,w.col,3,Math.floor(W.time*12))}
-  for(const w of W.waves){const col=w.col||L.theme.fire[1];for(let k=0;k<3;k++)ringPx(w.x,w.y,w.R-k*2,[col,'#ffffff',col][k],k===1?0:3,Math.floor(W.time*30),.8)}
+  for(const w of W.waves)drawWave(w);
   for(const m of W.marks){const q=Math.floor(m.t*10)%2,R=Math.round(3+(1-Math.min(1,m.t))*5),f=q?P.r:P.y;r(m.x-R,m.y,R*2+1,1,f);r(m.x,m.y-R,1,R*2+1,f);r(m.x-2,m.y-2,5,5,f);r(m.x-1,m.y-1,3,3,INK)}
   for(const m of W.mines){r(m.x-5,m.y-4,10,7,INK);r(m.x-4,m.y-3,8,5,'#666e80');r(m.x-4,m.y-3,8,1,'#a3abbc');r(m.x-1,m.y-3,2,2,Math.floor(m.t*5)%2?'#ff5a5a':'#8f2434')}
   const D=[];const add=(y,f)=>D.push([y,f]);

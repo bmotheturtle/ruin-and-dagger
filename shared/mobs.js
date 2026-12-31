@@ -153,7 +153,7 @@ const AI={
     if(m.under){m.safe=true;c.go(c.A,M.spd);if(roll()<.3)puff(m.x,m.y,1,['#5b5d72','#8a84a0'],25);if(c.d<14||(m.t<=0)){m.act=.55;warn(m.x,m.y,17,.55,{d:strong(m),col:M.col[0]})}return}
     if(m.load<=0&&c.d<200){m.under=true;m.t=2.2;puff(m.x,m.y,10,['#5b5d72','#8a84a0'])}},
   smash(m,M,c){
-    if(m.act>0){m.act-=c.dts;if(m.act<=0){m.load=rnd(1.1,1.8)/c.rage;spawn('waves',{x:m.hx,y:m.hy,R:16,v:105,max:m.el?120:72,w:6,col:M.col[0]});jolt(3)}return}
+    if(m.act>0){m.act-=c.dts;if(m.act<=0){m.load=rnd(1.1,1.8)/c.rage;quake(m,{x:m.hx,y:m.hy,max:m.el?120:72,col:M.col[0]});jolt(3)}return}
     c.go(c.A+m.side,M.spd*c.rage);m.step+=M.spd*DT*1.4;if(m.load<=0&&c.d<44){m.act=.7;m.hx=m.x+Math.cos(c.A)*20;m.hy=m.y+Math.sin(c.A)*16;warn(m.hx,m.hy,m.el?30:24,.7,{d:strong(m),col:M.col[0]})}},
   cannon(m,M,c){
     if(m.act>0){m.act-=c.dts;if(m.act<=0){m.shotsLeft=2+(m.el?2:0);m.gap=0;m.load=rnd(2,2.8)/c.rage}return}
@@ -206,16 +206,21 @@ const heavy=()=>L.n>=10?2:1; /* the biggest hits do 2 on the last floor */
 function*leap(m,x,y,h,secs){[x,y]=inRoom(m,x,y,2);const x0=m.x,y0=m.y;m.safe=h>60;for(let t=0;t<secs;t+=DT){const q=t/secs;m.x=x0+(x-x0)*q;m.y=y0+(y-y0)*q;m.z=Math.sin(q*Math.PI)*h;yield 0}m.x=x;m.y=y;m.z=0;m.safe=false;jolt(4);sfx('boom')}
 function*rushAt(m,a,v,secs,each){for(let t=0;t<secs;t+=DT){if(moveBody(m,Math.cos(a)*v*DT,Math.sin(a)*v*DT,m.rad*.7,5,2)&&t>.08){jolt(5);sfx('boom');return}m.step+=DT*v;each&&each(t);yield 0}}
 const roots=(m,a,n,gap=15)=>{for(let i=1;i<=n;i++){const x=m.x+Math.cos(a)*i*gap,y=m.y+Math.sin(a)*i*gap;if(!blocked(x,y,2,2,2))warn(x,y,9,.45+i*.055,{spike:1})}};
+/* a shockwave: a ring with four openings to slip through. wait: how long the openings are shown before it sets off.
+   The nearest opening is always a short step from the hero it is aimed at, and each ring's openings are close to the last one's. */
+function quake(m,o={}){
+  const {x=m.x,y=m.y,wait=0,v=100,max=210,col,slow,after}=o,h=prey(m),near=h?Math.atan2((h.y-y)/.8,h.x-x):rnd(0,TAU),g=after===undefined?near+rnd(.5,.72)*(roll()<.5?1:-1):after+.6*(roll()<.5?1:-1);
+  spawn('waves',{x,y,R:20,v,max,w:6,g,wait,...(col?{col}:{}),...(slow?{slow}:{})});return g}
 /* each attack is a small script: "yield 0.5" means wait half a second */
 const ATTACKS={
   rustroot:[
     function*(m){for(let i=0;i<3;i++){const a=aimOf(m);roots(m,a,14);if(m.rage){roots(m,a+.45,12);roots(m,a-.45,12)}yield .6}yield .5},
     function*(m){const s=roll()<.5?1:-1;for(let i=0;i<(m.rage?40:28);i++){for(let k=0;k<(m.rage?4:3);k++)foe(m.x,m.y-16,i*.21*s+k*TAU/(m.rage?4:3),82,{look:'leaf',col:['#d8672e','#f0c750']});if(i%3===0)sfx('shoot',.4);yield .085}},
     function*(m){for(let i=0;i<(m.rage?10:7);i++){const h=prey(m),[x,y]=h&&i%2===0?inRoom(m,h.x+rnd(-14,14),h.y+rnd(-14,14)):someSpot(m);warn(x,y,15,.95,{fall:'acorn'});yield .14}yield .8},
-    function*(m){warn(m.x,m.y,36,.8,{d:heavy()});yield .8;spawn('waves',{x:m.x,y:m.y,R:20,v:115,max:210,w:7});if(m.rage){yield .5;spawn('waves',{x:m.x,y:m.y,R:20,v:115,max:210,w:7})}yield .5},
+    function*(m){warn(m.x,m.y,36,.9,{d:heavy()});const g=quake(m,{wait:.9});yield .9;if(m.rage){quake(m,{wait:.8,after:g});yield .8}yield .5},
     function*(m){say('Seedlings!',1);for(let i=0;i<3;i++){const[x,y]=someSpot(m);spawn('marks',{x,y,kind:'mossling',t:.8,minion:true})}yield 1.2}],
   gloop:[
-    function*(m){const h=prey(m);if(!h)return;warn(...inRoom(m,h.x,h.y,2),30,.95,{d:heavy()});yield*leap(m,h.x,h.y,70,.95);ringOut(m.x,m.y-8,m.rage?18:12,84,rnd(0,1),{look:'goo',col:m.B.col});spawn('waves',{x:m.x,y:m.y,R:20,v:120,max:110,w:6});yield .5},
+    function*(m){const h=prey(m);if(!h)return;const[tx,ty]=inRoom(m,h.x,h.y,2);warn(tx,ty,30,.95,{d:heavy()});quake(m,{x:tx,y:ty,wait:.95,max:110});yield*leap(m,tx,ty,70,.95);ringOut(m.x,m.y-8,m.rage?12:8,84,rnd(0,1),{look:'goo',col:m.B.col});yield .5},
     function*(m){for(let i=0;i<(m.rage?7:5);i++){fanOut(m.x,m.y-14,aimOf(m),3,.5,118,{look:'goo',col:m.B.col});sfx('shoot',.7);yield .28}},
     function*(m){for(let i=0;i<(m.rage?5:3);i++){const a=aimOf(m);warn(...inRoom(m,m.x+Math.cos(a)*60,m.y+Math.sin(a)*60,2),26,.5);yield*leap(m,m.x+Math.cos(a)*60,m.y+Math.sin(a)*60,28,.5);ringOut(m.x,m.y-6,8,74,rnd(0,1),{look:'goo',col:m.B.col});yield .12}},
     function*(m){say('Split!',1);for(let i=0;i<(m.rage?4:3);i++){const a=i*TAU/3;puff(m.x,m.y-10,8,m.B.col);addMob('gloopling',...inRoom(m,m.x+Math.cos(a)*30,m.y+Math.sin(a)*24),{minion:true,kx:Math.cos(a)*200,ky:Math.sin(a)*200})}yield .9},
@@ -225,7 +230,7 @@ const ATTACKS={
     function*(m){const off=roll()<.5?0:Math.PI/4;for(let k=0;k<(m.rage?8:4);k++){const a=off+k*(m.rage?Math.PI/4:Math.PI/2);for(let i=1;i<14;i++){const x=m.x+Math.cos(a)*i*16,y=m.y+Math.sin(a)*i*16;if(!blocked(x,y,2,2,2))warn(x,y,9,.55+i*.05,{spike:2,col:'#8fe0f8'})}}yield 1.5},
     function*(m){const s=roll()<.5?1:-1;for(let i=0;i<46;i++){for(let k=0;k<3;k++)foe(m.x,m.y-20,(i*.13+k*TAU/3)*s,72,{look:'snow',col:['#a8e0ff','#ffffff']});yield .075}},
     function*(m){const a=aimOf(m);m.shake=.7;for(let i=1;i<12;i++)warn(m.x+Math.cos(a)*i*18,m.y+Math.sin(a)*i*18,8,.7,{soft:1,col:'#8fe0f8'});yield .7;let k=0;yield*rushAt(m,a,270,.8,()=>{if(++k%5===0){foe(m.x,m.y-8,a+Math.PI/2,70,{look:'snow',col:['#a8e0ff','#fff']});foe(m.x,m.y-8,a-Math.PI/2,70,{look:'snow',col:['#a8e0ff','#fff']})}});ringOut(m.x,m.y-12,12,95,0,{look:'fline',len:6,col:['#6cc0ee','#ffffff']});yield .6},
-    function*(m){for(let i=0;i<(m.rage?3:2);i++){warn(m.x,m.y,32,.6,{d:heavy(),col:'#8fe0f8'});yield .6;spawn('waves',{x:m.x,y:m.y,R:20,v:125,max:230,w:7,col:'#8fe0f8',slow:1});yield .35}yield .4}],
+    function*(m){let g;for(let i=0;i<(m.rage?3:2);i++){warn(m.x,m.y,32,.95,{d:heavy(),col:'#8fe0f8'});g=quake(m,{wait:.95,max:230,col:'#8fe0f8',slow:1,after:g});yield .95}yield .6}],
   prism:[
     function*(m){const n=m.rage?6:4,off=rnd(0,1),s=roll()<.5?1:-1;for(let k=0;k<n;k++)spawn('beams',{own:m,a:off+k*TAU/n,len:240,warn:.9,t:3.1,spin:.42*s,w:5,col:m.B.col});yield 4.2},
     function*(m){for(let i=0;i<3;i++){const[x,y]=someSpot(m);puff(m.x,m.y-20,18,m.B.col,110);m.x=x;m.y=y;[m.x,m.y]=inRoom(m,x,y,3);puff(m.x,m.y-20,18,m.B.col,110);sfx('zap',1.2);yield .4;ringOut(m.x,m.y-20,m.rage?18:13,92,i*.13,{look:'fline',len:6,col:m.B.col});yield .45}},
@@ -237,7 +242,7 @@ const ATTACKS={
     function*(m){for(let i=0;i<(m.rage?16:10);i++){const h=pick(W.heroes.filter(h=>h.state==='ok'))||m,[x,y]=i%3?inRoom(m,h.x+h.vx*.5+rnd(-10,10),h.y+h.vy*.5+rnd(-10,10)):someSpot(m);warn(x,y,17,.9,{fall:'meteor',pool:i%2?'fire':null,col:'#f28a3a'});yield .2}yield .7},
     function*(m){for(let k=0;k<(m.rage?3:2);k++){const a=aimOf(m);m.shake=.55;for(let i=1;i<11;i++)warn(m.x+Math.cos(a)*i*18,m.y+Math.sin(a)*i*18,8,.55,{soft:1,col:'#f28a3a'});yield .55;let z=0;yield*rushAt(m,a,290,.7,()=>{if(++z%6===0)spawn('zones',{kind:'fire',x:m.x,y:m.y,R:12,t:2.4,d:1})});ringOut(m.x,m.y-8,10,88,rnd(0,1),{look:'orb',col:['#f28a3a','#fff0a0']});yield .45}},
     function*(m){const a=aimOf(m),s=roll()<.5?1:-1;for(let i=0;i<34;i++){const b=a+(-1+i/17)*.95*s;foe(m.x,m.y-10,b+rnd(-.05,.05),rnd(120,150),{look:'flame',l:1.5,col:['#f28a3a','#fff0a0']});if(m.rage)foe(m.x,m.y-10,b+Math.PI+rnd(-.05,.05),130,{look:'flame',l:1.5,col:['#f28a3a','#fff0a0']});if(i%3===0)sfx('boom',.25);yield .055}yield .4},
-    function*(m){warn(m.x,m.y,42,.75,{d:heavy(),col:'#f28a3a'});yield .75;for(let i=0;i<(m.rage?3:1);i++){spawn('waves',{x:m.x,y:m.y,R:20,v:130,max:230,w:7,col:'#f28a3a'});yield .55}}],
+    function*(m){warn(m.x,m.y,42,.9,{d:heavy(),col:'#f28a3a'});let g;for(let i=0;i<(m.rage?3:1);i++){g=quake(m,{wait:.9,v:105,max:230,col:'#f28a3a',after:g});yield .9}yield .4}],
   baron:[
     function*(m){for(let i=0;i<4;i++){const a=aimOf(m);for(const o of m.rage?[-.7,-.25,.25,.7]:[-.5,.5])foe(m.x,m.y-20,a+o,165,{look:'bone',ret:1,l:2.6,col:['#e6dfc8','#fff'],curve:-o*1.5});sfx('swing');yield .45}yield .6},
     function*(m){for(let i=0;i<(m.rage?9:6);i++){foe(m.x+rnd(-14,14),m.y-30,-Math.PI/2+rnd(-1,1),76,{home:1.9,l:4,look:'skull',col:['#e6dfc8','#7cff9a']});sfx('zap',.6);yield .24}yield .4},

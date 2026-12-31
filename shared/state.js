@@ -54,3 +54,8 @@ export function spawn(list, o) {
   if (W.server) { const c = {}; for (const k of KEEP) if (o[k] !== undefined && o[k] !== null && o[k] !== 0 && o[k] !== false) c[k] = tidy(o[k]); if (o.own) c.o = o.own.id; W.ev.push({ a: o.tur ? 0 : W.actor, e: ['+', list, c] }) }
   return o;
 }
+/* shockwaves are rings with four openings. How far a spot is from the middle of the nearest one, as an angle */
+export const GAPS = 4, GAPW = .44;
+/* is this spot in one of a shockwave's openings? more: a little extra room, in the player's favour */
+export const toGap=(w,x,y)=>{const s=TAU/GAPS,a=angDiff(Math.atan2((y-w.y)/.8,x-w.x),w.g),k=a-Math.round(a/s)*s;return k};
+export const inGap=(w,x,y,more=0)=>w.g!==undefined&&Math.abs(toGap(w,x,y))<GAPW+more;

@@ -1,7 +1,7 @@
 /* Moving everything one step: shots, bombs, warnings, turrets, pickups, rooms and levels.
    stepShots and stepThings also run in the browser, on its own copies. Everything marked "server" decides something. */
 import { FLOORS, T, addChest, addItem, addPartyChest, blocked, dress, fights, humans, kitOf, stepPlates, hitProp, makeLevel, makeLobby, nudge, propsNear } from './world.js';
-import { L, TAU, W, angDiff, clamp, dist, free, jolt, later, num, pick, puff, ri, rnd, roll, say, sfx, show, shuffle, spawn } from './state.js';
+import { L, TAU, W, angDiff, clamp, dist, free, inGap, jolt, later, num, pick, puff, ri, rnd, roll, say, sfx, show, shuffle, spawn } from './state.js';
 import { chainBolt, rollWeapon, shotFrom, view } from './weapons.js';
 import { addBoss, clearFoes, enemies, hitMob, prey } from './mobs.js';
 import { BIDS, BUFFLEVELS, giveBuff, has } from './meta.js';
@@ -76,7 +76,7 @@ export function stepThings(dt){
   W.actor=0;W.lobs=W.lobs.filter(b=>!b.dead);
   for(const w of W.warns){w.t-=dt;if(w.t<=0&&!w.soft){W.src=w;if(W.client)W.fx.land(w);
     hazard(w.x,w.y,w.R,w.d);if(w.pool)W.zones.push({id:0,kind:w.pool,x:w.x,y:w.y,R:w.R*.75,t:w.pool==='goo'?4:2.6});if(w.then&&W.server)w.then()}}W.warns=W.warns.filter(w=>w.t>0);
-  for(const z of W.zones)z.t-=dt;for(const w of W.waves)w.R+=w.v*dt;
+  for(const z of W.zones)z.t-=dt;for(const w of W.waves)if(w.wait>0)w.wait-=dt;else w.R+=w.v*dt;
   for(const b of W.beams){if(!b.own)continue;if(b.warn>0)b.warn-=dt;else{b.t-=dt;b.a+=b.spin*dt;const x=b.own.x,y=b.own.y-14,cs=Math.cos(b.a),sn=Math.sin(b.a);b.L=0;while(b.L<b.len&&!blocked(x+cs*b.L,y+8+sn*b.L,1,1,1))b.L+=5}}
   if(W.server)harm(dt);
   W.zones=W.zones.filter(z=>z.t>0);W.waves=W.waves.filter(w=>w.R<w.max);W.beams=W.beams.filter(b=>b.t>0&&!b.own?.dead)}
@@ -84,7 +84,7 @@ export function stepThings(dt){
 function harm(dt){
   const up=standing(),pal=W.heroes.some(h=>has(h,'friends'))?1.5:1;for(const h of W.heroes)if(h.bot)h.dmul=pal*(1+L.n*.06);
   for(const z of W.zones){z.k=(z.k||0)-dt;if(z.own){if(z.k<=0){z.k=.4;for(const m of [...W.mobs])if(!m.dead&&Math.hypot(m.x-z.x,m.y-z.y)<z.R+m.rad*.5)hitMob(m,z.d,0,0,z.own,z.kind==='cloud'?{poison:1.2}:{burn:1.5})}}else for(const h of up)if(!has(h,'steady')&&Math.hypot(h.x-z.x,h.y-z.y)<z.R){if(z.kind==='goo')h.slow=.3;else hurt(h,1,Math.atan2(h.y-z.y,h.x-z.x))}}
-  for(const w of W.waves)for(const h of up){const d=Math.hypot(h.x-w.x,(h.y-w.y)/.8);if(Math.abs(d-w.R)<w.w)if(hurt(h,1,Math.atan2(h.y-w.y,h.x-w.x))&&w.slow)h.slow=1.5}
+  for(const w of W.waves)if(!(w.wait>0))for(const h of up){const d=Math.hypot(h.x-w.x,(h.y-w.y)/.8);if(Math.abs(d-w.R)<w.w&&!inGap(w,h.x,h.y,.05))if(hurt(h,1,Math.atan2(h.y-w.y,h.x-w.x))&&w.slow)h.slow=1.5}
   for(const b of W.beams)if(!(b.warn>0)){const x=b.own.x,y=b.own.y-14,cs=Math.cos(b.a),sn=Math.sin(b.a);for(const h of up){const u=(h.x-x)*cs+(h.y-6-y)*sn,v=Math.abs(-(h.x-x)*sn+(h.y-6-y)*cs);if(u>10&&u<b.L&&v<b.w+3)hurt(h,1,b.a+Math.PI/2)}}
   for(const m of W.mines){W.src=m;m.t+=dt;if(m.t>.45&&W.mobs.some(q=>!q.dead&&dist(q,m)<q.rad+11)||m.t>22){m.dead=true;boom(m.x,m.y,m.ex,m.d,m.own,null,'#d8404a')}}W.mines=W.mines.filter(m=>!m.dead);
   for(const t of W.turrets){W.src=t;t.t-=dt;t.fl-=dt;t.up=Math.min(1,t.up+dt*5);t.cd-=dt*(t.own.buff>0?1.35:1);let b=null,q=165;for(const m of W.mobs)if(!m.dead&&!m.under){const d=dist(m,t);if(d<q&&canSee(t,m.x,m.y)){q=d;b=m}}if(b){t.aim=Math.atan2(b.y-b.mid-(t.y-10),b.x-t.x);if(t.cd<=0){t.cd=t.quick?.22:.42;shotFrom(t.own,{id:'pistol',v:240,l:.9,d:2.6*abPow()*(has(t.own,'friends')?1.5:1),kb:40,look:'dot',col:['#f0c750','#fff6c8']},t.x+Math.cos(t.aim)*11,t.y-10+Math.sin(t.aim)*10,t.aim+rnd(-.04,.04),{tur:true,lag:0});sfx('shoot',.6)}}if(t.hp<=0||t.t<=0){t.dead=true;boom(t.x,t.y,22,6*abPow(),t.own,null,'#a3abbc')}}W.turrets=W.turrets.filter(t=>!t.dead);

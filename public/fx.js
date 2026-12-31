@@ -70,7 +70,7 @@ function arrive(list,o,lead){
     e.ghost=!e.foe;W[list].push(e);if(e.foe)for(let i=0;i<lead&&e.l>0;i++)stepShot(e,DT);return}
   if(list==='lobs')e.ghost=true;
   if(list==='zones')e.R=e.R||0;
-  if(list==='warns')e.t=Math.max(.02,e.t-lead*DT);if(list==='waves')e.R+=e.v*lead*DT;if(list==='beams')e.warn=(e.warn||0)-lead*DT;
+  if(list==='warns')e.t=Math.max(.02,e.t-lead*DT);if(list==='waves'){const s=lead*DT,k=Math.min(s,e.wait||0);if(k)e.wait-=k;e.R+=e.v*(s-k)}if(list==='beams')e.warn=(e.warn||0)-lead*DT;
   W[list].push(e)}
 export const news=(ev,lead)=>{for(const[name,...a]of ev)if(name==='+')arrive(a[0],a[1],lead);else if(Object.hasOwn(FX,name))FX[name](...a)};
 

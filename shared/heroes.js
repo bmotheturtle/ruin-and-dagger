@@ -1,5 +1,5 @@
 /* Characters, their abilities, being hurt, being revived, and the computer helper */
-import { L, TAU, W, angDiff, clamp, dist, feel, free, jolt, later, num, puff, rnd, roll, sfx, showTo, spawn, tell } from './state.js';
+import { GAPW, L, TAU, W, angDiff, clamp, dist, feel, free, jolt, later, num, puff, rnd, roll, sfx, showTo, spawn, tell, toGap } from './state.js';
 import { FL, T, addItem, blocked, moveBody, propsNear, useThing } from './world.js';
 import { RAR, WEAPONS, afford, attack, chainBolt, shotFrom, swing, view } from './weapons.js';
 import { PASSIVE, START2, has } from './meta.js';
@@ -192,6 +192,7 @@ export function botInput(h,dt,goal){
   /* get out of the way of shots and warning circles */
   for(const s of W.shots)if(s.foe){const dx=h.x-s.x,dy=h.y-7-s.y,d=Math.hypot(dx,dy);if(d<44&&dx*s.vx+dy*s.vy>0){const l=Math.hypot(s.vx,s.vy)||1,side=Math.sign(dx*-s.vy+dy*s.vx)||1,k=(44-d)/44*2.4;vx+=-s.vy/l*side*k;vy+=s.vx/l*side*k;if(d<20&&h.who==='rogue')o.ab=true}}
   for(const z of W.warns){const d=Math.hypot(h.x-z.x,h.y-z.y);if(d<z.R+10){const a=Math.atan2(h.y-z.y,h.x-z.x)||0;vx+=Math.cos(a)*2.6;vy+=Math.sin(a)*2.6}}
+  for(const w of W.waves){const d=Math.hypot(h.x-w.x,(h.y-w.y)/.8);if(w.g!==undefined&&d>w.R-8&&d<w.max+10){const k=toGap(w,h.x,h.y);if(Math.abs(k)>GAPW-.12){const a=Math.atan2(h.y-w.y,h.x-w.x),q=-Math.sign(k)*3.2;vx+=-Math.sin(a)*q;vy+=Math.cos(a)*q}}}
   for(const z of W.zones)if(!z.own&&Math.hypot(h.x-z.x,h.y-z.y)<z.R+6){const a=Math.atan2(h.y-z.y,h.x-z.x);vx+=Math.cos(a)*2;vy+=Math.sin(a)*2}
   const l=Math.hypot(vx,vy);if(l>1){vx/=l;vy/=l}
   /* wants to walk but gets nowhere: step aside for a moment */
