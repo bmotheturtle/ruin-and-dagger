@@ -188,12 +188,12 @@ export function updateMob(m,dt){
 
 /* ---------- bosses ---------- */
 export const BOSS={
-  rustroot:{n:'Old Rustroot',rad:18,mid:24,spd:22,w:52,drop:['rootcleaver','acornmortar'],col:['#d8672e','#f0c750']},
-  gloop:{n:'King Gloop',rad:24,mid:17,spd:0,w:58,drop:['gloopgun','crownrang'],col:['#5fd068','#d8ffd0']},
-  warden:{n:'Frostbite Warden',rad:21,mid:24,spd:24,w:56,drop:['icicle','blizzardhorn'],col:['#6cc0ee','#ffffff']},
-  prism:{n:'Prism Queen',rad:17,mid:28,spd:30,w:44,drop:['prismray','queenscepter'],fly:1,col:['#cf8aff','#ffffff']},
-  guardian:{n:'Forge Guardian',rad:22,mid:25,spd:28,w:60,drop:['forgehammer','moltenrepeater'],col:['#f28a3a','#fff0a0']},
-  baron:{n:'Bone Baron',rad:18,mid:26,spd:28,w:52,drop:['baronscythe','gravebell'],fly:1,col:['#e6dfc8','#7cff9a']}
+  rustroot:{n:'Old Rustroot',rad:20,mid:26,spd:22,w:66,drop:['rootcleaver','acornmortar'],col:['#d8672e','#f0c750']},
+  gloop:{n:'King Gloop',rad:25,mid:19,spd:0,w:72,drop:['gloopgun','crownrang'],col:['#5fd068','#d8ffd0']},
+  warden:{n:'Frostbite Warden',rad:20,mid:27,spd:24,w:52,drop:['icicle','blizzardhorn'],col:['#6cc0ee','#ffffff']},
+  prism:{n:'Prism Queen',rad:17,mid:31,spd:30,w:36,drop:['prismray','queenscepter'],fly:1,col:['#cf8aff','#ffffff']},
+  guardian:{n:'Forge Guardian',rad:22,mid:25,spd:28,w:58,drop:['forgehammer','moltenrepeater'],col:['#f28a3a','#fff0a0']},
+  baron:{n:'Bone Baron',rad:18,mid:28,spd:28,w:38,drop:['baronscythe','gravebell'],fly:1,col:['#e6dfc8','#7cff9a']}
 };
 const BOSSHP=[380,1350,3600];
 export function addBoss(id,x,y){
