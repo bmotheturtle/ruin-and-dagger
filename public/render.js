@@ -1,11 +1,12 @@
 /* Draws the world and everything on the screen. Nothing here changes the game. */
 import { RAR, WEAPONS, pivot } from '/shared/weapons.js';
 import { L, TAU, W, clamp, pick, rnd } from '/shared/state.js';
-import { ABICON, ANVIL, BADGE, BARREL, BOSSART, CASH, CHESTART, COIN, COINS, CRATE, CROWN, CRYSB, CRYSP, DEADTREE, ENCHUNK, EPOT, GEM, GHOSTS, GOLDCHUNK, GRAVE, HEART, HPOT, ICEROCK, PARTART, PINE, SHIELDI, TURRET, drawRot, frames, icon, mobArt, pillar, treeArt } from '/art.js';
+import { ABICON, ANVIL, BADGE, BARREL, CASH, CHESTART, COIN, COINS, CRATE, CROWN, CRYSB, CRYSP, DEADTREE, ENCHUNK, EPOT, GEM, GHOSTS, GOLDCHUNK, GRAVE, HEART, HPOT, ICEROCK, PARTART, PINE, SHIELDI, drawRot, frames, icon, mobArt, pillar, treeArt } from '/art.js';
 import { G, INK, P, SAFE, SET, VH, VW, begin, c, cam, disc, label, look, mk, pic, pline, r, ringPx, snap, sub, sx_, sy_, text, textW, tint } from '/draw.js';
 import { aimOf } from '/shared/mobs.js';
 import { CAMP, FL, LQ, T, WL, cell, fights, stageName, thash } from '/shared/world.js';
 import { LEAF } from '/fx.js';
+import { BH, BW, TURRETBASE, bossPic, turretGun } from '/bossart.js';
 import { CHARPRICE, has } from '/shared/meta.js';
 import { abOf, abWait, freeEnergy, nearItem, priceFor } from '/shared/heroes.js';
 /* a charged weapon shines, and blinks when it is ready to let go */
@@ -64,10 +65,12 @@ const shade=(x,y,w,h=3)=>r(x-w/2,y-1,w,h,'rgba(20,16,28,.32)');
 function drawMob(m){
   const x=Math.round(m.x),y=Math.round(m.y),fl=m.fl>0?1:0,fp=m.face<0?1:0;
   if(m.boss){
-    const B=m.B,s=BOSSART[m.kind][fl][fp],sh=m.shake>0?(Math.floor(W.time*30)%2?1:-1):0;let bob=m.B.fly||m.gen?0:Math.floor(m.step/7)%2;const w=B.w-(m.z>20?14:8);shade(x,y,w,4);
-    const sq=m.kind==='gloop'&&m.z<2?Math.round(Math.sin(W.time*4)*1.5):0;
-    if(m.rage&&Math.floor(W.time*8)%4===0){c.globalAlpha=.5;c.drawImage(tintOf(s,'#ff5a5a'),sx_(x-B.w/2+sh),sy_(y-B.h-m.z-1));c.globalAlpha=1}
-    c.drawImage(s,sx_(x-B.w/2+sh-sq),sy_(y-B.h-m.z-bob+sq+1),B.w+sq*2,B.h-sq);statusFx(m,x,y);return}
+    const B=m.B,busy=m.gen||m.shake>0,s=bossPic(m.kind)[busy?1:0][Math.floor(W.time*(m.rage?8:5))%4][fl][fp],sh=m.shake>0?(Math.floor(W.time*30)%2?1:-1):0,bob=B.fly||m.gen?0:Math.floor(m.step/7)%2;shade(x,y,B.w-(m.z>20?16:6),5);
+    const X=x-BW/2+sh,Y=y-BH+3-m.z-bob,sq=m.kind==='gloop'&&m.z>4?2:0;
+    if(m.rage){c.globalAlpha=.1+.05*Math.sin(W.time*9);disc(x,y-B.mid-m.z,34,'#ff4a3a');c.globalAlpha=1}
+    c.drawImage(s,sx_(X+sq),sy_(Y-sq*2),BW-sq*2,BH+sq*2);
+    if(m.rage&&Math.floor(W.time*8)%4===0){c.globalAlpha=.4;c.drawImage(tintOf(s,'#ff5a5a'),sx_(X+sq),sy_(Y-sq*2),BW-sq*2,BH+sq*2);c.globalAlpha=1}
+    statusFx(m,x,y);return}
   const M=m.M,A=m.pic||(m.pic=mobArt(m.kind,M)),big=A[0][0][0],h=big.height,w=big.width;
   if(m.under){r(x-7,y-3,14,5,INK);r(x-6,y-3,12,3,'#8a84a0');r(x-4,y-5,8,3,'#a8a2be');r(x-5+Math.floor(W.time*9)%8,y-6,2,2,'#cfc8e0');return} /* digging */
   let s=A[0][fl][fp],Y=y-h-m.z+1;shade(x,y,m.z>5?w-7:w-3,2);
@@ -220,7 +223,8 @@ function drawWorld(){
   for(const g of L.gates)add(g.h?(g.y+1)*T-2:(g.y+1.4)*T,()=>drawGate(g));
   for(const t of L.things)if(vis(t.x,t.y))add(t.kind==='portal'?t.y-14:t.y,()=>drawThing(t));
   for(const i of W.items)if(vis(i.x,i.y))add(i.y,()=>sub(i.x,i.y,()=>drawItem(i)));
-  for(const t of W.turrets)add(t.y,()=>{shade(t.x,t.y,18);const f=Math.cos(t.aim)<0?1:0;pic(TURRET[t.fl>0?1:0][f],t.x-12-Math.cos(t.aim)*(t.kick||0),t.y-23+(1-t.up)*10);const w=18;r(t.x-w/2-1,t.y-28,w+2,4,INK);r(t.x-w/2,t.y-27,Math.max(1,w*t.hp/t.max),2,'#7cff9a')});
+  for(const t of W.turrets)add(t.y,()=>sub(t.x,t.y,()=>{const x=Math.round(t.x),y=Math.round(t.y),up=Math.round((1-t.up)*7),hot=t.shot>W.time?1:0;shade(x,y,14);pic(TURRETBASE,x-7,y-8);turretGun(x+.5,y-9+up,t.aim,hot*2,t.fl>0);
+    if(hot){const X=x+Math.cos(t.aim)*13,Y=y-9+Math.sin(t.aim)*13;disc(X,Y,2,'#8ff0e8');r(X-1,Y-1,2,2,'#ffffff')}const w=14;r(x-w/2-1,y-26,w+2,3,INK);r(x-w/2,y-25,Math.max(1,Math.round(w*t.hp/t.max)),1,'#7cff9a')}));
   for(const m of W.mobs)if(vis(m.x,m.y,70))add(m.y,()=>sub(m.x,m.y,()=>drawMob(m)));
   for(const l of W.leaves)add(l.y,()=>{c.globalAlpha=clamp(1.8*(1-l.t/l.life),0,1);const t=Math.floor(l.t*9+l.p)%2;sub(l.x,l.y-l.z,()=>r(l.x,l.y-l.z,t?2:1,t?1:2,LEAF[l.k]));c.globalAlpha=1});
   for(const h of W.heroes){for(const g of h.ghosts)add(g.y-.2,()=>{c.globalAlpha=Math.min(.75,g.t*(g.k==='blue'?1.5:2.1));pic(GHOSTS[g.k][g.f][g.flip?1:0],g.x-13,g.y-31);c.globalAlpha=1});add(h.y+.1,()=>sub(h.x,h.y,()=>drawHero(h)))}

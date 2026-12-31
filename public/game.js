@@ -120,7 +120,7 @@ function camera(dt){
   if(G.phase==='menu'||!G.me){cam.x=CAMP+Math.sin(W.time*.12)*90;cam.y=14*16+Math.sin(W.time*.17)*22;return}
   const h=G.me.state==='poof'&&W.heroes.find(q=>q.state==='ok')||G.me;let lx=0,ly=0; /* watch a friend while you are out */
   if(G.me.state==='ok'){if(G.mouse.on&&!G.touch){lx=clamp((G.mouse.x-VW/2)*.16,-26,26);ly=clamp((G.mouse.y-VH/2)*.16,-20,20)}else{lx=Math.cos(G.me.aim)*14;ly=Math.sin(G.me.aim)*14}}
-  if(W.boss&&h===G.me){lx+=clamp((W.boss.x-h.x)*.28,-36,36);ly+=clamp((W.boss.y-20-h.y)*.35,-34,34)} /* keep the boss in view */
+  if(W.boss&&h===G.me){lx+=clamp((W.boss.x-h.x)*.28,-36,36);ly+=clamp((W.boss.y-34-h.y)*.4,-46,34)} /* keep the boss in view */
   const slow=ease(G.mouse.on&&!G.touch?7:5,dt),fast=ease(11,dt);cam.lx+=(lx-cam.lx)*slow;cam.ly+=(ly-cam.ly)*slow;cam.fx+=(h.x-cam.fx)*fast;cam.fy+=(h.y-8-cam.fy)*fast;cam.x=cam.fx+cam.lx;cam.y=cam.fy+cam.ly}
 
 /* ---------- pointer and keys ---------- */

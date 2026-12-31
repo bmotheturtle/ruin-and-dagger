@@ -66,7 +66,8 @@ export const FX={
 function arrive(list,o,lead){
   if(!Array.isArray(W[list]))return;const e={t:0,x:0,y:0,vx:0,vy:0,l:0,k:0,a:0,pierce:0,d:1,hit:null,...o};
   if(o.o)e.own=heroOf(o.o)||mobOf(o.o)||null;if(list==='beams'&&!e.own)return;
-  if(list==='shots'){e.ghost=!e.foe;W[list].push(e);if(e.foe)for(let i=0;i<lead&&e.l>0;i++)stepShot(e,DT);return}
+  if(list==='shots'){if(!e.foe)for(const t of W.turrets)if(Math.hypot(t.x-e.x,t.y-10-e.y)<13)t.shot=W.time+.07; /* the turret kicks when it fires */
+    e.ghost=!e.foe;W[list].push(e);if(e.foe)for(let i=0;i<lead&&e.l>0;i++)stepShot(e,DT);return}
   if(list==='lobs')e.ghost=true;
   if(list==='zones')e.R=e.R||0;
   if(list==='warns')e.t=Math.max(.02,e.t-lead*DT);if(list==='waves')e.R+=e.v*lead*DT;if(list==='beams')e.warn=(e.warn||0)-lead*DT;

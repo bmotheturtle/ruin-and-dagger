@@ -50,7 +50,7 @@ export function stepShot(s,dt){
     s.l=0;if(W.client)W.fx.puff(s.x,s.y,3,s.col,35);endShot(s);return}}
   if(s.foe){
     if(W.client)return;
-    for(const t of W.turrets)if(Math.abs(s.x-t.x)<10&&s.y>t.y-22&&s.y<t.y+4&&s.l>0){pop(s);t.hp-=1;t.fl=.1}
+    for(const t of W.turrets)if(Math.abs(s.x-t.x)<9&&s.y>t.y-18&&s.y<t.y+4&&s.l>0){pop(s);t.hp-=1;t.fl=.1}
     if(s.l>0)for(const h of W.heroes)if(h.state==='ok'&&h.dash<=0&&Math.hypot(s.x-h.x,s.y-(h.y-8))<(s.r||7.5)){const safe=h.inv>0;hurt(h,s.d,Math.atan2(s.vy,s.vx));if(!safe){pop(s);break}}
   }else if(!s.pull)for(const m of W.mobs){
     if(m.dead||m.safe||(s.hit&&s.hit.has(m.id)))continue;
@@ -87,7 +87,7 @@ function harm(dt){
   for(const w of W.waves)for(const h of up){const d=Math.hypot(h.x-w.x,(h.y-w.y)/.8);if(Math.abs(d-w.R)<w.w)if(hurt(h,1,Math.atan2(h.y-w.y,h.x-w.x))&&w.slow)h.slow=1.5}
   for(const b of W.beams)if(!(b.warn>0)){const x=b.own.x,y=b.own.y-14,cs=Math.cos(b.a),sn=Math.sin(b.a);for(const h of up){const u=(h.x-x)*cs+(h.y-6-y)*sn,v=Math.abs(-(h.x-x)*sn+(h.y-6-y)*cs);if(u>10&&u<b.L&&v<b.w+3)hurt(h,1,b.a+Math.PI/2)}}
   for(const m of W.mines){W.src=m;m.t+=dt;if(m.t>.45&&W.mobs.some(q=>!q.dead&&dist(q,m)<q.rad+11)||m.t>22){m.dead=true;boom(m.x,m.y,m.ex,m.d,m.own,null,'#d8404a')}}W.mines=W.mines.filter(m=>!m.dead);
-  for(const t of W.turrets){W.src=t;t.t-=dt;t.fl-=dt;t.up=Math.min(1,t.up+dt*5);t.cd-=dt*(t.own.buff>0?1.35:1);let b=null,q=165;for(const m of W.mobs)if(!m.dead&&!m.under){const d=dist(m,t);if(d<q&&canSee(t,m.x,m.y)){q=d;b=m}}if(b){t.aim=Math.atan2(b.y-b.mid-(t.y-10),b.x-t.x);if(t.cd<=0){t.cd=t.quick?.22:.42;shotFrom(t.own,{id:'pistol',v:240,l:.9,d:2.6*abPow()*(has(t.own,'friends')?1.5:1),kb:40,look:'dot',col:['#f0c750','#fff6c8']},t.x+Math.cos(t.aim)*11,t.y-11+Math.sin(t.aim)*9,t.aim+rnd(-.04,.04),{tur:true,lag:0});sfx('shoot',.6)}}if(t.hp<=0||t.t<=0){t.dead=true;boom(t.x,t.y,22,6*abPow(),t.own,null,'#a3abbc')}}W.turrets=W.turrets.filter(t=>!t.dead);
+  for(const t of W.turrets){W.src=t;t.t-=dt;t.fl-=dt;t.up=Math.min(1,t.up+dt*5);t.cd-=dt*(t.own.buff>0?1.35:1);let b=null,q=165;for(const m of W.mobs)if(!m.dead&&!m.under){const d=dist(m,t);if(d<q&&canSee(t,m.x,m.y)){q=d;b=m}}if(b){t.aim=Math.atan2(b.y-b.mid-(t.y-10),b.x-t.x);if(t.cd<=0){t.cd=t.quick?.22:.42;shotFrom(t.own,{id:'pistol',v:240,l:.9,d:2.6*abPow()*(has(t.own,'friends')?1.5:1),kb:40,look:'dot',col:['#f0c750','#fff6c8']},t.x+Math.cos(t.aim)*11,t.y-10+Math.sin(t.aim)*10,t.aim+rnd(-.04,.04),{tur:true,lag:0});sfx('shoot',.6)}}if(t.hp<=0||t.t<=0){t.dead=true;boom(t.x,t.y,22,6*abPow(),t.own,null,'#a3abbc')}}W.turrets=W.turrets.filter(t=>!t.dead);
   for(const z of W.circles){z.t-=dt;z.a+=dt;for(const h of up)if(Math.hypot(h.x-z.x,(h.y-z.y)/.62)<z.R){W.src=h;
       if(!z.got.has(h.id)){z.got.add(h.id);h.bonus=3;puff(h.x,h.y-10,14,['#f0c750','#fff6c8']);num(h.x,h.y-32,'Blessed','#f0c750');sfx('heal')}h.buff=10;
       h.healT+=dt;if(h.healT>1.3){h.healT=0;if(h.hp<h.max){h.hp++;num(h.x,h.y-32,'+1','#7cff9a');puff(h.x,h.y-8,6,['#7cff9a','#fff'])}}}}W.circles=W.circles.filter(z=>z.t>0);
