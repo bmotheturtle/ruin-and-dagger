@@ -5,9 +5,10 @@ import { TICK, W, use, L } from '../shared/state.js';
 import { enter, nextLevel } from '../shared/step.js';
 import { hitMob } from '../shared/mobs.js';
 import { WEAPONS } from '../shared/weapons.js';
+import { PARTS, readAccount } from '../shared/meta.js';
 const tester = { id: 1, name: 'Tester' }, KEY = 'ruin-dagger-test';
 export async function api(path) { return { user: path === 'me' ? tester : null } }
-let kept = { gold: 0, who: 'rogue', carry: null, runs: 0, wins: 0, coins: 0, kills: 0, best: null, level: null };
+let kept = { gold: 0, who: 'rogue', carry: null, save: null, runs: 0, wins: 0, coins: 0, kills: 0, best: null, level: null };
 try { Object.assign(kept, JSON.parse(localStorage.getItem(KEY) || '{}')) } catch {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(kept)) } catch {} };
 export class Net {
@@ -18,7 +19,7 @@ export class Net {
   post = [];
   open() {
     this.rooms = new Rooms({
-      stats: () => ({ ...kept }), kept: () => ({ ...kept }), keep: (_, o) => { Object.assign(kept, o); save() },
+      stats: () => ({ ...kept }), kept: () => readAccount(kept.save, kept), keep: (_, a) => { kept.save = JSON.stringify(a); save() },
       addRun: r => { kept.runs++; kept.kills += r.kills; if (r.result === 'win') kept.wins++; kept.level = Math.max(kept.level ?? 0, r.level); save() },
     });
     this.ws = { readyState: 1, bufferedAmount: 0, close() {}, send: s => { this.post.push(JSON.parse(s)) } };
@@ -34,10 +35,11 @@ export class Net {
     if (kind === 'refill') for (const q of w.heroes) Object.assign(q, { state: 'ok', hp: q.max, sh: q.maxSh, en: q.maxEn, acd: 0, second: true });
     if (kind === 'low') Object.assign(h, { hp: 1, sh: 0, quiet: 0 });
     if (kind === 'god') { h.god = !h.god; w.ev.push({ a: 0, e: ['say', h.god ? 'You can\'t be hurt' : 'You can be hurt', 1.5] }) }
-    if (kind === 'gold') { h.gold += 50; w.save(h) }
+    if (kind === 'gold') { if (w.run) h.gold += 50; else { h.acct.cash += 500; w.changed(h) } }
+    if (kind === 'parts') { for (const p in PARTS) if (w.run) h.haul.parts[p] = (h.haul.parts[p] || 0) + 10; else h.acct.parts[p] += 20; if (!w.run) { for (const id in WEAPONS) if (!WEAPONS[id].nodrop) h.acct.found[id] = 5; w.changed(h) } }
     if (kind === 'give' && WEAPONS[what]) { h.slots[h.cur] = what; h.sw = -1 }
     if (!w.run) return;
-    if (kind === 'beat') { w.marks = []; for (const m of [...w.mobs]) { m.safe = false; hitMob(m, 1e6, 0, 0, h) } }
+    if (kind === 'beat') { w.marks = []; for (const m of [...w.mobs]) { m.safe = false; m.arm = 0; hitMob(m, 1e6, 0, 0, h) } }
     if (kind === 'next') nextLevel();
     if (kind === 'boss') enter(Math.floor(L.n / 5) * 5 + 4);
   }

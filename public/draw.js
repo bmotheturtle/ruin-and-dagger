@@ -48,7 +48,6 @@ export const setOf=s=>{const f=flashOf(s);return[[s,flipped(s)],[f,flipped(f)]]}
 export const P={k:INK,s:'#f0c49a',S:'#cf9a70',h:'#f2c53d',H:'#fff09a',t:'#2f8f8a',T:'#226b6b',b:'#8a5a3a',B:'#5f3f2b',y:'#f0c750',Y:'#b8862c',e:'#5fd068',E:'#3da650',w:'#f4f4f0',g:'#a3abbc',G:'#666e80',u:'#8fe0f8',U:'#3f86d0',r:'#d8404a',R:'#8f2434',n:'#e6dfc8',N:'#b3a98a',o:'#f28a3a',O:'#f8b860',p:'#a562d8',Q:'#6a3a96',d:'#3a3550',D:'#575078',m:'#33303f',i:'#ff8ac0',c:'#39d0c0',v:'#d8c8ff'};
 export const spr=(a,x,y,m)=>a.forEach((row,j)=>{for(let i=0;i<row.length;i++){const ch=row[i],f=(m&&m[ch])||P[ch];if(f)r(x+i,y+j,1,1,f)}});
 export const sprite=(a,m)=>mk(Math.max(...a.map(q=>q.length)),a.length,()=>spr(a,0,0,m));
-export const mirror=a=>a.map(s=>s+[...s].reverse().join(''));
 /* circles are painted once per size and colour, then reused */
 const DISCS=new Map();
 export const disc=(x,y,R,f)=>{x=Math.round(x);y=Math.round(y);R=Math.round(R);if(R<1)return;if(c!==mainCtx)return disc0(x,y,R,f);const k=f+R;let s=DISCS.get(k);if(!s){if(DISCS.size>300)DISCS.clear();s=mk(R*2+3,R*2+3,()=>disc0(R+1,R+1,R,f));DISCS.set(k,s)}c.drawImage(s,x-R-1,y-R-1)};

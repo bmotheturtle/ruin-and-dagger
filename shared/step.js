@@ -1,9 +1,10 @@
 /* Moving everything one step: shots, bombs, warnings, turrets, pickups, rooms and levels.
    stepShots and stepThings also run in the browser, on its own copies. Everything marked "server" decides something. */
-import { FLOORS, T, addChest, addItem, blocked, hitProp, makeLevel, makeLobby, nudge, propsNear } from './world.js';
-import { L, TAU, W, angDiff, clamp, dist, free, jolt, later, num, pick, puff, ri, rnd, roll, say, sfx, show, spawn } from './state.js';
-import { chainBolt, shotFrom, view } from './weapons.js';
+import { FLOORS, T, addChest, addItem, addPartyChest, blocked, dress, fights, humans, kitOf, stepPlates, hitProp, makeLevel, makeLobby, nudge, propsNear } from './world.js';
+import { L, TAU, W, angDiff, clamp, dist, free, jolt, later, num, pick, puff, ri, rnd, roll, say, sfx, show, shuffle, spawn } from './state.js';
+import { chainBolt, rollWeapon, shotFrom, view } from './weapons.js';
 import { addBoss, clearFoes, enemies, hitMob, prey } from './mobs.js';
+import { BIDS, BUFFLEVELS, giveBuff, has } from './meta.js';
 import { abPow, canSee, drink, flowTo, hurt, newHero } from './heroes.js';
 export const roomAt=(x,y)=>{const i=Math.floor(x/T),j=Math.floor(y/T);return L.rooms.find(q=>i>=q.x0&&i<=q.x1&&j>=q.y0&&j<=q.y1)};
 const standing=()=>W.heroes.filter(h=>h.state==='ok');
@@ -70,7 +71,7 @@ function endShot(s){
 function hazard(x,y,R,d,slow){if(W.client)return;for(const h of W.heroes)if(h.state==='ok'&&Math.hypot(h.x-x,(h.y-y)*1.05)<R+2){if(hurt(h,d,Math.atan2(h.y-y,h.x-x))&&slow)h.slow=1.5}for(const t of W.turrets)if(Math.hypot(t.x-x,t.y-y)<R+5){t.hp-=2;t.fl=.1}}
 export function stepThings(dt){
   for(const b of [...W.lobs]){W.src=b;W.actor=b.own?.id||0;b.t+=dt;b.x+=b.vx*dt;b.y+=b.vy*dt;b.z=8+b.vz0*b.t-130*b.t*b.t;
-    if(b.t>=b.T){b.dead=true;if(!b.ghost){boom(b.x,b.y,b.ex,b.d,b.own,null,b.col[0]);if(b.cloud)spawn('zones',{kind:'cloud',own:b.own,x:b.x,y:b.y,R:b.cloud.r,t:b.cloud.t,d:b.cloud.d*b.own.dmul,c:b.cloud.c});
+    if(b.t>=b.T){b.dead=true;if(!b.ghost){boom(b.x,b.y,b.ex,b.d,b.own,b.fx,b.col[0]);if(b.cloud)spawn('zones',{kind:'cloud',own:b.own,x:b.x,y:b.y,R:b.cloud.r,t:b.cloud.t,d:b.cloud.d*b.own.dmul,c:b.cloud.c});
       if(b.split)for(let i=0;i<b.split;i++){const a=i/b.split*TAU,T=.35;spawn('lobs',{...b,id:null,dead:false,split:0,t:0,T,vz0:130*T-8/T,vx:Math.cos(a)*34/T,vy:Math.sin(a)*28/T,ex:19,d:b.d*.5})}}}}
   W.actor=0;W.lobs=W.lobs.filter(b=>!b.dead);
   for(const w of W.warns){w.t-=dt;if(w.t<=0&&!w.soft){W.src=w;if(W.client)W.fx.land(w);
@@ -81,12 +82,12 @@ export function stepThings(dt){
   W.zones=W.zones.filter(z=>z.t>0);W.waves=W.waves.filter(w=>w.R<w.max);W.beams=W.beams.filter(b=>b.t>0&&!b.own?.dead)}
 /* server: what standing in all that does, and what turrets and circles do */
 function harm(dt){
-  const up=standing();
-  for(const z of W.zones){z.k=(z.k||0)-dt;if(z.own){if(z.k<=0){z.k=.4;for(const m of [...W.mobs])if(!m.dead&&Math.hypot(m.x-z.x,m.y-z.y)<z.R+m.rad*.5)hitMob(m,z.d,0,0,z.own,z.kind==='cloud'?{poison:1.2}:{burn:1.5})}}else for(const h of up)if(Math.hypot(h.x-z.x,h.y-z.y)<z.R){if(z.kind==='goo')h.slow=.3;else hurt(h,1,Math.atan2(h.y-z.y,h.x-z.x))}}
+  const up=standing(),pal=W.heroes.some(h=>has(h,'friends'))?1.5:1;for(const h of W.heroes)if(h.bot)h.dmul=pal*(1+L.n*.06);
+  for(const z of W.zones){z.k=(z.k||0)-dt;if(z.own){if(z.k<=0){z.k=.4;for(const m of [...W.mobs])if(!m.dead&&Math.hypot(m.x-z.x,m.y-z.y)<z.R+m.rad*.5)hitMob(m,z.d,0,0,z.own,z.kind==='cloud'?{poison:1.2}:{burn:1.5})}}else for(const h of up)if(!has(h,'steady')&&Math.hypot(h.x-z.x,h.y-z.y)<z.R){if(z.kind==='goo')h.slow=.3;else hurt(h,1,Math.atan2(h.y-z.y,h.x-z.x))}}
   for(const w of W.waves)for(const h of up){const d=Math.hypot(h.x-w.x,(h.y-w.y)/.8);if(Math.abs(d-w.R)<w.w)if(hurt(h,1,Math.atan2(h.y-w.y,h.x-w.x))&&w.slow)h.slow=1.5}
   for(const b of W.beams)if(!(b.warn>0)){const x=b.own.x,y=b.own.y-14,cs=Math.cos(b.a),sn=Math.sin(b.a);for(const h of up){const u=(h.x-x)*cs+(h.y-6-y)*sn,v=Math.abs(-(h.x-x)*sn+(h.y-6-y)*cs);if(u>10&&u<b.L&&v<b.w+3)hurt(h,1,b.a+Math.PI/2)}}
   for(const m of W.mines){W.src=m;m.t+=dt;if(m.t>.45&&W.mobs.some(q=>!q.dead&&dist(q,m)<q.rad+11)||m.t>22){m.dead=true;boom(m.x,m.y,m.ex,m.d,m.own,null,'#d8404a')}}W.mines=W.mines.filter(m=>!m.dead);
-  for(const t of W.turrets){W.src=t;t.t-=dt;t.fl-=dt;t.up=Math.min(1,t.up+dt*5);t.cd-=dt*(t.own.buff>0?1.35:1);let b=null,q=165;for(const m of W.mobs)if(!m.dead){const d=dist(m,t);if(d<q&&canSee(t,m.x,m.y)){q=d;b=m}}if(b){t.aim=Math.atan2(b.y-b.mid-(t.y-10),b.x-t.x);if(t.cd<=0){t.cd=.42;shotFrom(t.own,{id:'pistol',v:240,l:.9,d:2.6*abPow(),kb:40,look:'dot',col:['#f0c750','#fff6c8']},t.x+Math.cos(t.aim)*11,t.y-11+Math.sin(t.aim)*9,t.aim+rnd(-.04,.04),{tur:true,lag:0});sfx('shoot',.6)}}if(t.hp<=0||t.t<=0){t.dead=true;boom(t.x,t.y,22,6*abPow(),t.own,null,'#a3abbc')}}W.turrets=W.turrets.filter(t=>!t.dead);
+  for(const t of W.turrets){W.src=t;t.t-=dt;t.fl-=dt;t.up=Math.min(1,t.up+dt*5);t.cd-=dt*(t.own.buff>0?1.35:1);let b=null,q=165;for(const m of W.mobs)if(!m.dead){const d=dist(m,t);if(d<q&&canSee(t,m.x,m.y)){q=d;b=m}}if(b){t.aim=Math.atan2(b.y-b.mid-(t.y-10),b.x-t.x);if(t.cd<=0){t.cd=t.quick?.22:.42;shotFrom(t.own,{id:'pistol',v:240,l:.9,d:2.6*abPow()*(has(t.own,'friends')?1.5:1),kb:40,look:'dot',col:['#f0c750','#fff6c8']},t.x+Math.cos(t.aim)*11,t.y-11+Math.sin(t.aim)*9,t.aim+rnd(-.04,.04),{tur:true,lag:0});sfx('shoot',.6)}}if(t.hp<=0||t.t<=0){t.dead=true;boom(t.x,t.y,22,6*abPow(),t.own,null,'#a3abbc')}}W.turrets=W.turrets.filter(t=>!t.dead);
   for(const z of W.circles){z.t-=dt;z.a+=dt;for(const h of up)if(Math.hypot(h.x-z.x,(h.y-z.y)/.62)<z.R){W.src=h;
       if(!z.got.has(h.id)){z.got.add(h.id);h.bonus=3;puff(h.x,h.y-10,14,['#f0c750','#fff6c8']);num(h.x,h.y-32,'Blessed','#f0c750');sfx('heal')}h.buff=10;
       h.healT+=dt;if(h.healT>1.3){h.healT=0;if(h.hp<h.max){h.hp++;num(h.x,h.y-32,'+1','#7cff9a');puff(h.x,h.y-8,6,['#7cff9a','#fff'])}}}}W.circles=W.circles.filter(z=>z.t>0);
@@ -98,55 +99,70 @@ export function stepItems(dt){
     const near=standing().sort((a,b)=>dist(a,i)-dist(b,i));
     for(const h of near){const d=dist(h,i);
       if(i.type==='hpot'||i.type==='epot'){if(d<13&&(i.type==='hpot'?h.hp<h.max:h.en<h.maxEn-15)){i.gone=true;drink(h,i.type);break}continue}
-      if(h.bot&&i.type==='coin')continue;
-      if(i.t>.4&&d<(L.fight?48:130)&&d>1){const v=(L.fight?150:230)*dt;i.x+=(h.x-i.x)/d*v;i.y+=(h.y-i.y)/d*v}
-      if(i.t>.4&&d<9){i.gone=true;W.src=h;if(i.type==='coin'){for(const q of W.heroes)if(!q.bot){q.gold+=i.v||1;q.earned+=i.v||1}sfx('coin')}else for(const q of W.heroes)q.en=Math.min(q.maxEn,q.en+(i.v||3))}break}}
+      if(h.bot&&i.type!=='energy')continue;
+      const far=(L.fight?48:130)*(i.type!=='energy'&&has(h,'rich')?1.8:1);if(i.t>.4&&d<far&&d>1){const v=(L.fight?150:230)*dt;i.x+=(h.x-i.x)/d*v;i.y+=(h.y-i.y)/d*v}
+      if(i.t>.4&&d<9){i.gone=true;W.src=h;if(i.type==='coin'){for(const q of humans()){const v=i.v*(has(q,'rich')&&roll()<.25?2:1);q.gold+=v;q.earned+=v}sfx('coin')}else if(i.type==='part'){for(const q of humans())q.haul.parts[i.p]=(q.haul.parts[i.p]||0)+1;show('part',i.p,i.x,i.y);sfx('pick')}else for(const q of W.heroes)q.en=Math.min(q.maxEn,q.en+(i.v||3))}break}}
   W.items=W.items.filter(i=>!i.gone)}
 
 /* ---------- server: rooms. Gates shut when someone walks in, waves come, gates open ---------- */
 export function stepRooms(dt){
   for(const h of W.heroes){const z=roomAt(h.x,h.y);if(!z)continue;if(!h.bot)z.seen=true;
-    if(h.state==='ok'&&!z.state&&(z.type==='fight'||z.type==='boss')&&h.x>z.x0*T+15&&h.x<(z.x1+1)*T-15&&h.y>z.y0*T+13&&h.y<(z.y1+1)*T-9)lock(z,h)}
-  const f=L.fight;if(!f)return;
+    if(h.state==='ok'&&!z.state&&(fights(z)||z.type==='boss')&&h.x>z.x0*T+15&&h.x<(z.x1+1)*T-15&&h.y>z.y0*T+13&&h.y<(z.y1+1)*T-9)lock(z,h)}
+  stepPlates();const f=L.fight;if(!f)return;
   if(f.wt>0){f.wt-=dt;if(f.wt<=0)spawnWave(f);return}
-  if(f.type==='boss'?!W.boss&&f.woke&&!W.marks.length&&!enemies():!enemies()&&!W.marks.length){if(f.type==='fight'&&f.wave<f.waves)f.wt=.8;else unlock(f)}
+  if(f.type==='boss'?!W.boss&&f.woke&&!W.marks.length&&!enemies():!enemies()&&!W.marks.length){if(fights(f)&&f.wave<f.waves)f.wt=.8;else unlock(f)}
 }
 function setGates(q,open){for(const g of L.gates)if(g.room===q)g.open=open;W.flows.clear()}
 function lock(q,h){
-  q.state=1;L.fight=q;setGates(q,false);W.src=h;jolt(2);sfx('door');q.wave=0;q.wt=q.type==='boss'?1:.6;q.waves=ri(1,L.n<2?2:3);
+  q.state=1;L.fight=q;setGates(q,false);W.src=h;jolt(2);sfx('door');q.wave=0;q.wt=q.type==='boss'?1:.6;q.waves=q.type==='elite'?ri(2,3):L.n<2?2:ri(2,3);if(q.type==='elite')say('Elite room!',1.8);
   for(const o of W.heroes){if(o!==h&&roomAt(o.x,o.y)!==q){o.x=h.x;o.y=h.y;o.dash=o.rush=0;o.inv=Math.max(o.inv,1);puff(o.x,o.y-8,12,['#8fe0f8','#f4f4f0'])}
     if(blocked(o.x,o.y,5,3)){const z=nudge(o.x,o.y,5,3);if(z){o.x=z[0];o.y=z[1]}}}}
 function spawnWave(q){
   W.src={x:q.px,y:q.py};
   if(q.type==='boss'){q.woke=true;puff(q.px,q.py,40,['#fff6c8',L.theme.fire[0]],140);addBoss(L.theme.boss,q.px,q.py);return}
-  const n=Math.min(18,Math.round(3+L.n*.32+rnd(0,2.4)+2*(W.heroes.length-1))),pool=L.theme.mobs,kinds=[];
-  const fav=pick(pool);for(let i=0;i<n;i++)kinds.push(L.n===0&&q.wave===0&&i<3?pool[0]:roll()<.4?fav:pick(pool));
-  let sp=0;for(let i=0;i<kinds.length;i++)if((kinds[i]==='spitter'||kinds[i]==='bomber')&&++sp>2+L.n/4)kinds[i]=pool.find(k=>k!=='spitter'&&k!=='bomber');
+  const el=q.type==='elite',n=Math.min(el?12:18,Math.round((el?2:3)+L.n*(el?.16:.27)+rnd(0,2.2)+2*(W.heroes.length-1))),pool=L.theme.mobs,kinds=[];
+  const fav=pick(pool),cap={snapjaw:2,cannon:2,acolyte:1,golem:3,toadstool:3,yeti:3,spinner:3},count={}; /* never too many of the ones that stand still or fill the room */
+  for(let i=0;i<n;i++){let k=L.n===0&&q.wave===0&&i<3?pool[0]:roll()<.35?fav:pick(pool);count[k]=(count[k]||0)+1;if(count[k]>(cap[k]||99)+Math.floor(L.n/6))k=pool[0];kinds.push(k)}
+  let elites=el?2+Math.floor(L.n/4)+(W.heroes.length>2?1:0):kinds.reduce(s=>s+(roll()<Math.min(.24,.015+.015*L.n)?1:0),0); /* more and more elites the deeper you go */
   const lead=W.heroes.find(h=>h.state==='ok'&&roomAt(h.x,h.y)===q)||W.heroes[0],reach=flowTo(lead.x,lead.y);
-  for(const kind of kinds){let x,y,k=0;do{x=rnd((q.x0+1)*T,q.x1*T);y=rnd((q.y0+1)*T,q.y1*T)}while(k++<90&&(blocked(x,y,8,6)||reach[Math.floor(y/T)*L.MW+Math.floor(x/T)]<0||W.heroes.some(h=>Math.hypot(x-h.x,y-h.y)<72)));if(k<90)spawn('marks',{x,y,kind,t:.8+roll()*.35})}
+  for(const kind of kinds){let x,y,k=0;do{x=rnd((q.x0+1)*T,q.x1*T);y=rnd((q.y0+1)*T,q.y1*T)}while(k++<90&&(blocked(x,y,8,6)||reach[Math.floor(y/T)*L.MW+Math.floor(x/T)]<0||W.heroes.some(h=>Math.hypot(x-h.x,y-h.y)<72)));if(k<90)spawn('marks',{x,y,kind,el:elites-->0?ri(1,3):0,t:.8+roll()*.35})}
   q.wave++;if(q.waves>1)say('Wave '+q.wave+' of '+q.waves,1.3)}
 function unlock(q){
   q.state=2;L.fight=null;setGates(q,true);if(q.type==='boss')return;clearFoes();W.src={x:q.px,y:q.py};say('Room clear!',1.6);sfx('clear');jolt(2);
-  const w=[q.px,q.py],z=blocked(w[0],w[1],10,8)?nudge(w[0],w[1],10,8)||w:w,p=roll();if(p<.26)addChest(z[0],z[1],0);else if(p<.4)addItem({type:'hpot',x:z[0],y:z[1]});else if(p<.55)addItem({type:'epot',x:z[0],y:z[1]});
-  for(let i=0;i<ri(2,5);i++)addItem({type:'coin',v:1+Math.floor(L.n/6),x:z[0]+rnd(-20,20),y:z[1]+rnd(-12,16)})}
+  const spot=(x,y)=>blocked(x,y,10,8)?nudge(x,y,10,8)||[x,y]:[x,y],party=humans().length,two=party>1&&roll()<(q.type==='elite'?.6:.35);
+  addChest(...spot(q.px-(two?60:0),q.py),q.type==='elite'?2:0);if(two)addPartyChest(...spot(q.px+30,q.py),party)}
 
 /* ---------- server: levels and camp ---------- */
 function wipe(){
-  for(const k of['mobs','shots','lobs','mines','zones','warns','waves','beams','marks','items','turrets','circles','timers'])W[k]=[];W.boss=null;W.goNext=false;
+  for(const k of['mobs','shots','lobs','mines','zones','warns','waves','beams','marks','items','turrets','circles','timers'])W[k]=[];W.boss=null;W.goNext=false;W.picking=0;
   for(const h of W.heroes)Object.assign(h,{dash:0,rush:0,kx:0,ky:0,vx:0,vy:0,buff:0,bonus:0,slow:0,sw:-1,struck:null})}
 export const spotFor=(i,s)=>({x:s.x+[0,20,-20,40][i%4],y:s.y+[0,3,3,8][i%4]});
 export function enter(n){
   wipe();W.run.n=n;W.levelNo=(W.levelNo||0)+1;const s=makeLevel(n,W.run.themes[Math.floor(n/5)],1+Math.floor(Math.random()*2e9));
-  W.heroes.forEach((h,i)=>{if(h.state!=='ok'){h.state='ok';h.hp=1;h.st=0}Object.assign(h,spotFor(i,{x:s.px,y:s.py+4}));if(n){h.hp=Math.min(h.max,h.hp+1);h.en=Math.min(h.maxEn,h.en+35)}h.inv=1.2})}
+  W.heroes.forEach((h,i)=>{if(h.state!=='ok'){h.state='ok';h.hp=1;h.st=0}Object.assign(h,spotFor(i,{x:s.px,y:s.py+4}));if(n&&!W.run.back){h.hp=Math.min(h.max,h.hp+1);h.en=Math.min(h.maxEn,h.en+35)}h.inv=1.2;h.offer=null;
+    if(h.bot&&n&&n%5===0&&!W.run.back)h.slots[1]=rollWeapon(n,.4,h.slots)}); /* helpers find something better each floor */
+  W.run.back=false;W.saveRun?.()}
 export function nextLevel(){
   if(W.goNext||L.kind!=='dungeon')return;
   if(L.n%5===4)for(const h of W.heroes)h.second=true;
-  if(L.n>=14){W.over='win';return}W.goNext=true;later(.35,()=>enter(L.n+1));show('fade')}
+  if(L.n>=14){W.over='win';return}W.goNext=true;
+  if(BUFFLEVELS.includes(L.n)){W.picking=25;for(const h of W.heroes){h.offer=offerFor(h);if(h.bot||h.away)takeBuff(h,0)}}else go()}
+const go=()=>{later(.35,()=>enter(L.n+1));show('fade')};
+/* ---------- buffs: everyone picks one of three before the next level starts ---------- */
+export function offerFor(h){const l=BIDS.filter(b=>!has(h,b)&&(b!=='friends'||h.who==='engineer'||W.heroes.some(q=>q.bot))&&!(h.bot&&(b==='rich'||b==='bargain')));return shuffle(l).slice(0,3)}
+export function takeBuff(h,i){const b=h.offer?.[i];if(!b)return;h.offer=null;W.src=h;giveBuff(h,b);sfx('clear');puff(h.x,h.y-8,20,['#f0c750','#f4f4f0','#8fe0f8'],90)}
+export function stepPicking(dt){
+  if(!(W.picking>0))return;W.picking-=dt;const left=W.heroes.filter(h=>h.offer);
+  if(W.picking<=0)for(const h of left)takeBuff(h,ri(0,h.offer.length-1));
+  if(!W.heroes.some(h=>h.offer)){W.picking=0;go()}}
+export const newHaul=()=>({parts:{},found:{}});
+/* a hero at the start of a run */
+export function outfit(h){
+  const o=newHero(h.who,h.id,h.bot,h.bot?{lv:h.lv}:kitOf(h.acct,h.who));Object.assign(o,{name:h.name,god:h.god});
+  if(h.bot)o.slots[1]=pick(['shortbow','pistol','knives','sparkwand'].filter(q=>q!==o.slots[0]));else{o.slots[1]=h.acct?.carry||null;if(h.acct)h.acct.carry=null}
+  Object.assign(h,o,{earned:0,kills:0,gold:0,haul:newHaul(),offer:null,secs:0})}
 export function startRun(){
-  W.run={n:0,themes:FLOORS.map(pick)};
-  for(const h of W.heroes){const o=newHero(h.who,h.id,h.bot);h.home=h.gold;Object.assign(o,{name:h.name,god:h.god});if(h.bot)o.slots[1]=pick(['shortbow','pistol','knives','sparkwand'].filter(q=>q!==o.slots[0]));else o.slots[1]=h.carry||null;
-    const had=h.carry;Object.assign(h,o,{home:h.home,earned:0,kills:0,carry:null});if(had)W.save?.(h)}
-  if(W.heroes.some(h=>!h.bot))W.trade=[];enter(0)}
+  W.run={n:0,themes:FLOORS.map(pick),rid:Math.floor(Math.random()*2**50)};for(const h of W.heroes)outfit(h);W.trade=[];enter(0)}
 export function toCamp(){
-  W.heroes=W.heroes.filter(h=>!h.bot);wipe();W.over=null;W.run=null;W.levelNo=(W.levelNo||0)+1;makeLobby();
-  W.heroes.forEach((h,i)=>{const o=newHero(h.who,h.id);Object.assign(h,o,{name:h.name,gold:h.home,slots:[o.slots[0],h.carry||null]},spotFor(i,L.start))})}
+  W.heroes=W.heroes.filter(h=>!h.bot);wipe();W.over=null;W.run=null;W.picking=0;W.levelNo=(W.levelNo||0)+1;makeLobby();
+  W.heroes.forEach((h,i)=>{if(h.acct)dress(h);Object.assign(h,{gold:0,offer:null},spotFor(i,L.start))})}

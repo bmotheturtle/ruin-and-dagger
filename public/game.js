@@ -10,7 +10,7 @@ import { CAMP, blocked, dropProp, makeLevel, makeLobby, stageName, thing } from 
 import { draw, paintGround, ui } from '/render.js';
 import { BOSS, KINDS, MOBS } from '/shared/mobs.js';
 import { roomAt, stepShots, stepThings, stepTimers } from '/shared/step.js';
-import { complain, hide, menu, pause, resume } from '/menus.js';
+import { complain, hide, menu, pause, refresh, resume, shown } from '/menus.js';
 import { Net, api } from '/net.js';
 let seq=0,pending=[],outbox=[],taps=0,acc=0,prev={x:0,y:0},err={x:0,y:0},snaps=[],clock=0,live=false,ping=null,fps=0,known4=new Map();
 const tap=b=>{if(G.phase==='play'&&G.mine?.state==='ok')taps|=b};
@@ -25,7 +25,8 @@ function moveDir(){
   const l=Math.hypot(x,y);return l>1?[x/l,y/l]:[x,y]}
 /* aiming jumps straight to: drag, then mouse, then the nearest enemy, then walking direction */
 function aimNow(x,y){
-  if(G.fire&&Math.hypot(G.fire.dx,G.fire.dy)>8)return[Math.atan2(G.fire.dy,G.fire.dx),0];
+  if(G.fire){if(Math.hypot(G.fire.dx,G.fire.dy)>8)return[G.aimed=Math.atan2(G.fire.dy,G.fire.dx),0];G.aimed=null}
+  else if(G.touch&&G.mine.chg>0&&G.aimed!=null)return[G.aimed,0]; /* letting go of a bow shoots where you were pointing */
   if(G.mouse.on&&!G.touch){const dx=G.mouse.x+cam.ox-G.me.x,dy=G.mouse.y+cam.oy-(G.me.y-7);return[Math.atan2(dy,dx),Math.hypot(dx,dy)]}
   const w=WEAPONS[G.mine.slots[G.mine.cur]],t=SET.autoaim||!G.touch?findTarget(G.me,w&&w.t==='melee'?120:210):null;
   if(t){const dx=t.x-G.me.x,dy=t.y-(t.mid||0)-(G.me.y-7);return[Math.atan2(dy,dx),Math.hypot(t.x-G.me.x,t.y-G.me.y)]}
@@ -64,8 +65,9 @@ function onSnap(s){
   if(s.things)L.things=s.things.map(([tid,kind,x,y,off,who])=>thing({tid,kind,x,y,off:!!off,who}));
   if(s.mines)W.mines=s.mines.map(([id,x,y])=>({id,x,y,t:W.time}));
   if(s.circles)W.circles=s.circles.map(([id,x,y,R,end])=>({id,x,y,R,end,a:0,t:0}));
-  if(s.it){if(s.lv)known4=new Map();for(const[n,type,x,y,id,price]of s.it[0]){const o=known4.get(n)||{n,t:0,x,y};Object.assign(o,{type,id:id||undefined,price,tx:x,ty:y});known4.set(n,o)}for(const n of s.it[1])known4.delete(n);W.items=[...known4.values()]}
-  correct(s,!!s.lv);snaps.push(s);if(snaps.length>30)snaps.shift();
+  if(s.it){if(s.lv)known4=new Map();for(const[n,type,x,y,id,price]of s.it[0]){const o=known4.get(n)||{n,t:0,x,y};Object.assign(o,{type,id:id||undefined,price,fresh:false,tx:x,ty:y});known4.set(n,o)}for(const n of s.it[1])known4.delete(n);W.items=[...known4.values()]}
+  if(s.haul!==undefined)G.haul=s.haul;correct(s,!!s.lv);
+  if(s.me.offer&&G.phase!=='over'){G.left=s.me.pick;if(shown()!=='buffs')menu('buffs')}else if(!s.me.offer&&shown()==='buffs')resume();snaps.push(s);if(snaps.length>30)snaps.shift();
   if(Math.abs(s.k-clock)>30){clock=s.k-4;between(0)}if(s.lv){between(0);snapCam()}
   setLate((ping??60)/1000+Math.max(0,s.k-clock)/TICK+.03);
   if(s.ev)news(s.ev,clamp(pending.length,0,20));
@@ -82,14 +84,14 @@ function between(dt){ /* everyone else is drawn a few steps in the past, between
     const[id,kind,x1,y1,z1,hp,max,f,step,act,t,dps]=e,o=ma.get(id)||e,far=Math.hypot(o[2]-x1,o[3]-y1)>40?1:q;let m=known.get(id);now.add(id);
     if(!m){const B=BOSS[kind],n=B?kind:KINDS[kind],M=B?{fly:B.fly}:MOBS[n];if(!M)continue;m={id,kind:n,M,B,boss:!!B,rad:(B||M).rad,mid:(B||M).mid};known.set(id,m)}
     const x=mix(o[2],x1,far),y=mix(o[3],y1,far),[sx,sy]=shoved(id),ok=!(sx||sy)||!blocked(x+sx,y+sy,6,3,m.M.fly?2:0);
-    Object.assign(m,{x:ok?x+sx:x,y:ok?y+sy:y,z:mix(o[4],z1,far),hp,max,hop:!!(f&1),face:f&2?-1:1,safe:!!(f&4),rage:!!(f&8),gen:!!(f&16),shake:f&32?1:0,burn:f&64?1:0,poison:f&128?1:0,slow:f&256?1:0,stun:f&512?1:0,fl:isLit(id)?1:0,step,act,t,dps,a:m.a??id});
+    Object.assign(m,{x:ok?x+sx:x,y:ok?y+sy:y,z:mix(o[4],z1,far),hp,max,hop:!!(f&1),face:f&2?-1:1,safe:!!(f&4),rage:!!(f&8),gen:!!(f&16),shake:f&32?1:0,burn:f&64?1:0,poison:f&128?1:0,slow:f&256?1:0,stun:f&512?1:0,el:f>>10&3,under:!!(f&4096),stone:!!(f&8192),arm:f&16384?1:0,spin:!!(f&32768),look:t,fl:isLit(id)?1:0,step,act,t,dps,a:m.a??id});
     m.v={x,y,z:m.z};if(m.boss)W.boss=m;if(!isGone(id))W.mobs.push(m)}
   for(const id of known.keys())if(!now.has(id)){known.get(id).dead=true;known.delete(id)}
   const old=new Map(W.heroes.map(h=>[h.id,h])),list=[G.me];
   for(const e of b.p){
-    const[id,x1,y1,aim,f,walk,st,sT,sw,swT,side,kick,inv,fl,dash,rush,dx,dy,buff,bonus,rev,who,wid,hp,max,sh,maxSh]=e;if(id===G.user.id){if(G.me)G.me.rev=rev;continue}
+    const[id,x1,y1,aim,f,walk,st,sT,sw,swT,side,kick,inv,fl,dash,rush,dx,dy,buff,bonus,rev,who,wid,hp,max,sh,maxSh,chg,veil,skin]=e;if(id===G.user.id){if(G.me)G.me.rev=rev;continue}
     const o=pa.get(id)||e,far=Math.hypot(o[1]-x1,o[2]-y1)>60?1:q,h=old.get(id)||{id,ghosts:[],gt:0,lt:0,wasDash:false,aim,slots:[null,null],cur:0,cd:0};if(!CIDS[who])continue;
-    list.push(Object.assign(h,{x:mix(o[1],x1,far),y:mix(o[2],y1,far),aim:turnMix(o[3],aim,far),flip:!!(f&1),moving:!!(f&2),bot:!!(f&4),walk:near===a?o[5]:walk,state:STATES[st],st:sT,sw:sw<0?-1:mix(o[8]<0||o[8]>sw?0:o[8],sw,q),swT,side,kick,inv,fl,dash,rush,dx,dy,buff,bonus,rev,who:CIDS[who],C:CHARS[CIDS[who]],slots:[WIDS[wid]||null,null],hp,max,sh,maxSh,name:G.party?.members.find(m=>m.id===id)?.name||CHARS[CIDS[who]].n}))}
+    list.push(Object.assign(h,{x:mix(o[1],x1,far),y:mix(o[2],y1,far),aim:turnMix(o[3],aim,far),flip:!!(f&1),moving:!!(f&2),bot:!!(f&4),walk:near===a?o[5]:walk,state:STATES[st],st:sT,sw:sw<0?-1:mix(o[8]<0||o[8]>sw?0:o[8],sw,q),swT,side,kick,inv,fl,dash,rush,dx,dy,buff,bonus,rev,who:CIDS[who],C:CHARS[CIDS[who]],slots:[WIDS[wid]||null,null],hp,max,sh,maxSh,chg,veil,skin,name:G.party?.members.find(m=>m.id===id)?.name||CHARS[CIDS[who]].n}))}
   W.heroes=list.filter(Boolean);
   const ta=new Map((a.u||[]).map(t=>[t[0],t])),was=new Map(W.turrets.map(t=>[t.id,t]));
   W.turrets=(b.u||[]).map(([id,x,y,hp,max,aim,fl,up])=>Object.assign(was.get(id)||{id},{x,y,hp,max,aim:turnMix(ta.get(id)?.[5]??aim,aim,q),fl,up}));
@@ -152,11 +154,12 @@ function begin2(){
   G.me=G.mine=null;pending=[];outbox=[];taps=0;acc=0;snaps=[];clock=0;G.over=null;live=true;G.phase='play';hide();
   if(G.party?.solo)net.send({t:'pause',on:false})}
 export const net=new Net({
-  hello(m){G.user=m.user;G.stats=m.stats;quiet();menu('title')},
+  hello(m){G.user=m.user;G.stats=m.stats;G.acct=m.acct;quiet();menu('title')},
+  acct(m){G.acct=m.a;refresh()},
   room(m){const old=G.party;G.party=m;if(live&&old&&!m.solo&&m.members.length!==old.members.length)FX.say(m.members.length>old.members.length?m.members.at(-1).name+' joined':'A player left')},
   start:begin2,s:onSnap,
   over(m){if(m.stats)G.stats=m.stats;G.over=m;menu('over')},
-  lobby(m){G.stats=m.stats;G.party=null;quiet();menu('title',m.m)},
+  lobby(m){G.stats=m.stats;G.acct=m.acct;G.party=null;quiet();menu('title',m.m)},
   err(m){complain(m.m)},
   pong(m){ping=Math.max(0,Math.round(performance.now()-m.n))},
   lost(){if(!G.user)return;quiet();menu('lost')},

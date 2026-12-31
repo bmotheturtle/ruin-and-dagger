@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { readAccount } from '../shared/meta.js';
 
 export function openDb(dir) {
   let db;
@@ -24,6 +25,7 @@ export function openDb(dir) {
     /* columns added after the first release: older databases get them here and keep everything they had */
     const add = (table, col, def) => { if (!db.prepare(`PRAGMA table_info(${table})`).all().some(c => c.name === col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`) };
     add('users', 'gold', 'INTEGER NOT NULL DEFAULT 0'); add('users', 'who', 'TEXT'); add('users', 'carry', 'TEXT');
+    add('users', 'save', 'TEXT'); // everything a player owns, as JSON. gold, who and carry are from before it existed and are only read once
     add('runs', 'level', 'INTEGER'); // empty for runs from before there were levels
   } catch (e) {
     throw new Error(`Cannot open the database in ${dir}: ${e.message}. That folder must be writable by the user this runs as (uid ${process.getuid?.()}).`);
@@ -32,14 +34,14 @@ export function openDb(dir) {
     addRun: db.prepare('INSERT INTO runs(user_id,result,coins,kills,party,seconds,ended_at,level) VALUES(?,?,?,?,?,?,?,?)'),
     stats: db.prepare(`SELECT COUNT(*) runs, COALESCE(SUM(result='win' AND level IS NOT NULL),0) wins, COALESCE(SUM(coins),0) coins, COALESCE(SUM(kills),0) kills,
       MIN(CASE WHEN result='win' AND level IS NOT NULL THEN seconds END) best, MAX(level) level FROM runs WHERE user_id=?`),
-    kept: db.prepare('SELECT gold, who, carry FROM users WHERE id=?'), keep: db.prepare('UPDATE users SET gold=?, who=?, carry=? WHERE id=?'),
+    kept: db.prepare('SELECT gold, who, carry, save FROM users WHERE id=?'), keep: db.prepare('UPDATE users SET save=? WHERE id=?'),
   };
   return {
     db,
     addRun: r => q.addRun.run(r.userId, r.result, r.coins, r.kills, r.party, r.seconds, Date.now(), r.level),
-    stats: id => ({ ...q.stats.get(id), ...q.kept.get(id) }),
-    kept: id => ({ ...q.kept.get(id) }), // gold, character and a weapon bought for the next run
-    keep: (id, o) => q.keep.run(o.gold, o.who, o.carry, id),
+    stats: id => ({ ...q.stats.get(id) }),
+    kept: id => { const o = q.kept.get(id) || {}; return readAccount(o.save, o) }, // cash, characters, upgrades, parts and a run in progress
+    keep: (id, account) => q.keep.run(JSON.stringify(account), id),
     close: () => db.close(),
   };
 }

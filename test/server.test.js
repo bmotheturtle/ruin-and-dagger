@@ -10,10 +10,11 @@ import { World } from '../server/world.js';
 import { B, packInput, readInput } from '../shared/input.js';
 import { TICK, dist, newState, use } from '../shared/state.js';
 import { CHARS, CIDS, hurt, newHero, updateHero } from '../shared/heroes.js';
-import { WIDS } from '../shared/weapons.js';
+import { WEAPONS, WIDS, rollWeapon } from '../shared/weapons.js';
+import { BUFFLEVELS, BUFFS, buy, cashFor, giveBuff, newAccount, readAccount } from '../shared/meta.js';
 import { addMob, hitMob } from '../shared/mobs.js';
-import { makeLevel, makeLobby } from '../shared/world.js';
-import { enter } from '../shared/step.js';
+import { addChest, makeLevel, makeLobby, useThing } from '../shared/world.js';
+import { enter, nextLevel } from '../shared/step.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'ruin-')), port = 20000 + Math.floor(Math.random() * 20000), base = `http://127.0.0.1:${port}`;
 let proc;
@@ -85,7 +86,8 @@ test('accounts and logins survive a restart', async () => {
 
 /* ---------- the rules ---------- */
 const inp = (s, x, y, aim, b, d = 0) => readInput(packInput(x, y, aim, d, b), s);
-const world = (...who) => { const w = new World(); who.forEach((q, i) => w.add(i + 1, 'P' + (i + 1), { who: q })); return w };
+const acct = (who, o = {}) => ({ ...newAccount(), who, chars: [...CIDS], ...o });
+const world = (...who) => { const w = new World(); who.forEach((q, i) => w.add(i + 1, 'P' + (i + 1), acct(q))); return w };
 const run = (w, n) => { w.start(null); use(w); if (n) enter(n); return w };
 const open = w => { const q = w.L.rooms.find(q => q.type === 'start'); return { x: q.px, y: q.py } }; // empty floor to test on
 
@@ -96,8 +98,8 @@ test('an older database keeps its accounts and runs', async () => {
     INSERT INTO users VALUES(7,'Old','x',1); INSERT INTO runs VALUES(1,7,'win',9,12,1,60,1);`); db.close();
   const { openDb } = await import('../server/db.js');
   for (let k = 0; k < 2; k++) { // opening it twice must be fine too
-    const s = openDb(d); assert.deepEqual({ ...s.kept(7) }, k ? { gold: 40, who: 'wizard', carry: 'axe' } : { gold: 0, who: null, carry: null });
-    const t = s.stats(7); assert.equal(t.runs, 1); assert.equal(t.kills, 12); assert.equal(t.wins, 0, 'clearing the old one-room test is not finishing the game'); s.keep(7, { gold: 40, who: 'wizard', carry: 'axe' }); s.close();
+    const s = openDb(d); const a = s.kept(7); assert.deepEqual(a, k ? acct('wizard', { cash: 40, carry: 'axe', chars: ['rogue', 'wizard'] }) : newAccount());
+    const t = s.stats(7); assert.equal(t.runs, 1); assert.equal(t.kills, 12); assert.equal(t.wins, 0, 'clearing the old one-room test is not finishing the game'); if (!k) s.db.exec("UPDATE users SET gold=40, who='wizard', carry='axe'"); s.close();
   }
   rmSync(d, { recursive: true });
 });
@@ -113,11 +115,11 @@ test('going silent does not freeze a dash or its protection', () => {
 test('ability cooldown and energy are enforced in a run', () => {
   const w = run(world('rogue')), h = w.hero(1); h.slots[1] = 'blaster'; h.cur = 1; h.en = 3; let dashes = 0, was = 0, s = 0;
   for (let i = 0; i < 180; i++) { w.push(1, inp(++s, Math.cos(i), Math.sin(i), i, B.ab | B.fire)); w.step(); if (h.dash > 0 && !was) dashes++; was = h.dash > 0 }
-  assert.equal(dashes, Math.ceil(3 / CHARS.rogue.ab.cd)); assert.ok(h.en >= 0 && h.en < 3); assert.equal(w.shots.filter(q => q.own === h).length <= 6, true);
+  assert.equal(dashes, Math.ceil(3 / CHARS.rogue.abs[0].cd)); assert.ok(h.en >= 0 && h.en < 3); assert.equal(w.shots.filter(q => q.own === h).length <= 6, true);
 });
 test('hits are judged where the player saw the monster, within a limit', () => {
   const swing = (lag, back) => {
-    const w = run(world('rogue')), h = w.hero(1), o = open(w); use(w); Object.assign(h, o, { inv: 99 }); const m = addMob('spitter', o.x + 22, o.y); m.load = 99; m.hp = m.max = 50; let s = 0;
+    const w = run(world('rogue')), h = w.hero(1), o = open(w); use(w); Object.assign(h, o, { inv: 99 }); const m = addMob('snapjaw', o.x + 22, o.y); m.load = 99; m.hp = m.max = 50; let s = 0;
     for (let i = 0; i < 20; i++) { w.push(1, inp(++s, 0, 0, 0, 0)); w.step() } m.x = o.x + 200; for (let i = 0; i < back; i++) { w.push(1, inp(++s, 0, 0, 0, 0)); w.step() }
     for (let i = 0; i < 14; i++) { const q = inp(++s, 0, 0, 0, B.fire); q.v = w.tick - lag; w.push(1, q); w.step() } return m.hp < 50 };
   assert.equal(swing(0, 1), false); assert.equal(swing(12, 1), true); assert.equal(swing(1000, 25), false, 'claiming a huge delay gains nothing');
@@ -137,11 +139,12 @@ test('the browser builds the same levels as the server', () => {
 test('the browser prediction matches the server, for every character and every weapon', () => {
   WIDS.forEach((id, k) => {
     const who = CIDS[k % 5], w = run(world(who), k % 15), h = w.hero(1); h.slots[1] = id; h.cur = 1; use(w);
+    if (k % 2) { h.lv = 5; for (const b of Object.keys(BUFFS)) if ((k + b.length) % 3) giveBuff(h, b) }
     const c = mirror(w), me = newHero(who, 1); Object.assign(me, JSON.parse(JSON.stringify(w.own(1))), { C: CHARS[who] });
     for (let i = 1; i < 90; i++) { // short enough that no fight starts: that part is up to the server
       const q = () => inp(i, Math.sin(i / 9), Math.cos(i / 13), i / 7, (i % 30 < 20 ? B.fire : 0) | (i === 40 && who !== 'priest' ? B.ab : 0) | (i === 70 ? B.swap : 0), 90);
       w.push(1, q()); w.step(); if (w.L.fight) break; use(c); updateHero(me, 1 / 60, q());
-      for (const f of ['x', 'y', 'en', 'cd', 'cur', 'sw', 'dash', ...(who === 'wizard' ? [] : ['acd'])]) /* only the server knows if lightning found a target */ assert.ok(Math.abs(me[f] - h[f]) < .001, `${who} ${id} step ${i}: ${f} ${me[f]} ${h[f]}`);
+      for (const f of ['x', 'y', 'en', 'cd', 'cur', 'sw', 'dash', 'chg', ...(who === 'wizard' ? [] : ['acd'])]) /* only the server knows if lightning found a target */ assert.ok(Math.abs(me[f] - h[f]) < .001, `${who} ${id} step ${i}: ${f} ${me[f]} ${h[f]}`);
     }
   });
 });
@@ -149,15 +152,17 @@ const until = (w, f, secs = 20) => { for (let i = 0; i < secs * TICK; i++) { if 
 test('a run: gates shut, party pulled in, waves, gates open, next level', () => {
   const w = run(world('rogue', 'priest')), [a, b] = w.heroes, q = w.L.rooms.find(q => q.type === 'fight'); for (const h of w.heroes) h.god = true;
   Object.assign(a, { x: q.px, y: q.py }); w.step(); assert.equal(q.state, 1); assert.ok(dist(a, b) < 30, 'friends are brought along'); assert.ok(w.L.gates.filter(g => g.room === q).every(g => !g.open));
-  assert.ok(until(w, () => { use(w); for (const m of [...w.mobs]) hitMob(m, 1e6, 0, 0, a); return q.state === 2 })); assert.ok(a.kills >= 3); assert.ok(w.L.gates.every(g => g.open));
-  const p = w.L.things.find(t => t.kind === 'portal'); Object.assign(a, { x: p.x, y: p.y }); w.push(1, inp(1, 0, 0, 0, B.grab)); assert.ok(until(w, () => w.L.n === 1, 2)); assert.equal(w.over, null);
+  assert.ok(until(w, () => { use(w); for (const m of [...w.mobs]) { m.safe = false; m.arm = 0; hitMob(m, 1e6, 0, 0, a) } return q.state === 2 })); assert.ok(q.waves >= 2, 'always at least two waves'); assert.ok(a.kills >= 4); assert.ok(w.L.things.some(t => t.kind === 'chest'), 'a chest after every fight'); assert.ok(w.L.gates.every(g => g.open));
+  const p = w.L.things.find(t => t.kind === 'portal'); Object.assign(a, { x: p.x, y: p.y }); w.push(1, inp(1, 0, 0, 0, B.grab)); assert.ok(until(w, () => a.offer && b.offer, 2));
+  w.pickBuff(1, 0); w.pickBuff(1, 1); assert.equal(a.bf.length, 1, 'one buff each time'); w.step(); assert.equal(w.L.n, 0, 'waits for the friend'); w.pickBuff(2, 2); assert.ok(until(w, () => w.L.n === 1, 2)); assert.equal(w.over, null);
 });
-test('every boss can be beaten, drops one unique weapon each, and the last one ends the run', () => {
+test('every boss can be beaten, leaves two chests, and the last one ends the run', () => {
   for (const n of [4, 9, 14]) {
     const w = run(world('rogue', 'wizard'), n), [a] = w.heroes, q = w.L.rooms.find(q => q.type === 'boss'); for (const h of w.heroes) h.god = true;
     Object.assign(a, { x: q.px, y: q.py + 60 }); assert.ok(until(w, () => w.boss)); for (let i = 0; i < 15 * TICK; i++) w.step(); assert.ok(w.boss.hp > 0);
-    use(w); w.boss.safe = false; const drop = w.boss.B.drop; hitMob(w.boss, 1e6, 0, 0, a); assert.ok(until(w, () => w.L.things.some(t => t.kind === 'portal'))); assert.equal(w.items.filter(i => i.id === drop).length, 2);
-    const p = w.L.things.find(t => t.kind === 'portal'); w.items = []; Object.assign(a, { x: p.x, y: p.y }); w.push(1, inp(1, 0, 0, 0, B.grab)); assert.ok(until(w, () => n === 14 ? w.over === 'win' : w.L.n === n + 1, 2));
+    use(w); w.boss.safe = false; hitMob(w.boss, 1e6, 0, 0, a); assert.ok(until(w, () => w.L.things.some(t => t.kind === 'portal'))); assert.deepEqual(w.L.things.filter(t => t.kind === 'chest' && dist(t, { x: q.px, y: q.py }) < 60).map(t => t.who), [0, 3]);
+    use(w); useThing(a, w.L.things.find(t => t.who === 3)); const got = w.items.filter(i => i.type === 'weapon' && !i.price); assert.equal(got.length, 2, 'one weapon each'); assert.ok(got.every(i => !['common', 'uncommon'].includes(WEAPONS[i.id].rar)));
+    const p = w.L.things.find(t => t.kind === 'portal'); w.items = []; Object.assign(a, { x: p.x, y: p.y }); w.push(1, inp(1, 0, 0, 0, B.grab)); assert.ok(until(w, () => { for (const h of w.heroes) w.pickBuff(h.id, 0); return n === 14 ? w.over === 'win' : w.L.n === n + 1 }, 2));
   }
 });
 const knock = (w, h) => { use(w); h.sh = 0; h.hp = 1; h.inv = 0; h.dash = 0; h.bonus = 0; assert.ok(hurt(h, 1, 0)) };
@@ -171,13 +176,51 @@ test('together: no Last stand, friends revive you, and the run ends when everyon
   Object.assign(b, { x: a.x + 10, y: a.y }); assert.ok(until(w, () => a.state === 'ok', 4)); knock(w, a); knock(w, b); assert.ok(until(w, () => w.over === 'lost', 4));
   const v = run(world('rogue', 'wizard')); knock(v, v.hero(1)); v.remove(2); v.step(); assert.equal(v.hero(1).state, 'kneel', 'if the friend leaves, the Last stand is back');
 });
-test('gold: bought weapons and run gold are saved to the account once', () => {
-  const saved = [], w = new World((id, o) => saved.push([id, o])); const h = w.add(1, 'P', { gold: 500, who: 'wizard', carry: null }); assert.equal(h.who, 'wizard');
+test('cash: camp prices, bringing a weapon, and coins turning into cash once', () => {
+  const saved = [], w = new World({ keep: (id, a) => saved.push(structuredClone(a)) }), h = w.add(1, 'P', acct('wizard', { cash: 500 }));
   use(w); const it = w.items.find(i => i.bank === 1), price = it.price; Object.assign(h, { x: it.x, y: it.y + 4 }); w.push(1, inp(1, 0, 0, 0, B.grab)); w.step();
-  assert.equal(h.gold, 500 - price); assert.equal(h.carry, it.id); assert.deepEqual(saved.at(-1), [1, { gold: 500 - price, who: 'wizard', carry: it.id }]);
-  w.start(null); assert.deepEqual(h.slots, ['sparkwand', it.id]); assert.equal(h.gold, 0, 'camp gold stays at home'); assert.equal(saved.at(-1)[1].carry, null); assert.equal(saved.at(-1)[1].gold, 500 - price);
-  h.gold = h.earned = 25; assert.equal(w.bank(h), 25); w.bank(h); assert.equal(saved.at(-1)[1].gold, 525 - price); w.camp(); assert.equal(h.gold, 525 - price);
-  Object.assign(h, { gold: 0 }); const other = w.items.find(i => i.price); Object.assign(h, { x: other.x, y: other.y + 4 }); w.push(1, inp(2, 0, 0, 0, B.grab)); w.step(); assert.equal(h.carry, null, 'no gold, no weapon');
+  assert.equal(saved.at(-1).cash, 500 - price); assert.equal(saved.at(-1).carry, it.id);
+  w.start(null); assert.deepEqual(h.slots, ['sparkwand', it.id]); assert.equal(saved.at(-1).carry, null, 'brought along once'); assert.equal(h.gold, 0);
+  use(w); enter(3); h.gold = 100; h.haul = { parts: { iron: 4 }, found: { axe: 2 } }; const got = w.finish(1, 'lost');
+  assert.equal(got.cash, cashFor(100, 3, false)); assert.ok(got.cash < 100, 'a lesser rate'); assert.deepEqual(got.learned, ['axe']); assert.equal(saved.at(-1).cash, 500 - price + got.cash); assert.equal(saved.at(-1).parts.iron, 4); assert.equal(saved.at(-1).run, null);
+  w.camp(); h.acct.cash = 0; const other = w.items.find(i => i.price); Object.assign(h, { x: other.x, y: other.y + 4 }); w.push(1, inp(2, 0, 0, 0, B.grab)); w.step(); assert.equal(h.acct.carry, null, 'no cash, no weapon');
+});
+test('shop: nothing without paying, everything after', () => {
+  const a = newAccount(), no = m => assert.equal(typeof buy(a, m), 'string', JSON.stringify(m)), yes = m => assert.equal(buy(a, m), null, JSON.stringify(m));
+  for (const m of [{ k: 'char', who: 'priest' }, { k: 'pick', who: 'priest' }, { k: 'up', who: 'rogue' }, { k: 'ab', who: 'rogue' }, { k: 'useab', who: 'rogue', i: 1 }, { k: 'skin', who: 'rogue', i: 1 }, { k: 'skin', who: 'rogue', i: 'map' }, { k: 'craft', w: 'axe' }, { k: 'craft', w: '__proto__' }, { k: 'char', who: 'constructor' }, { k: 'zzz', who: 'rogue' }]) no(m);
+  a.cash = 1e5; yes({ k: 'char', who: 'priest' }); no({ k: 'char', who: 'priest' }); assert.equal(a.who, 'priest'); for (let i = 0; i < 7; i++) yes({ k: 'up', who: 'priest' }); no({ k: 'up', who: 'priest' });
+  yes({ k: 'ab', who: 'priest' }); yes({ k: 'useab', who: 'priest', i: 0 }); yes({ k: 'skin', who: 'priest', i: 2 }); const c = a.cash; yes({ k: 'skin', who: 'priest', i: 0 }); yes({ k: 'skin', who: 'priest', i: 2 }); assert.equal(a.cash, c, 'owned skins are free to wear');
+  no({ k: 'craft', w: 'axe' }); a.found.axe = 9; no({ k: 'craft', w: 'axe' }); for (const p in a.parts) a.parts[p] = 9; yes({ k: 'craft', w: 'axe' }); assert.equal(a.carry, 'axe'); assert.ok(a.parts.iron < 9);
+  a.found.sword2 = 99; no({ k: 'craft', w: 'sword2' }); assert.deepEqual(readAccount(JSON.stringify(a)), a);
+  const w = new World(), h = w.add(1, 'P', a); assert.equal(h.max, CHARS.priest.hp + 1); assert.equal(h.maxSh, CHARS.priest.sh + 1); assert.equal(h.slots[0], 'mace2'); assert.equal(h.bf.length, 1);
+});
+test('a run is saved at every level and can be continued', () => {
+  let a = acct('rogue'); const w = new World({ keep: (_, o) => { a = JSON.parse(JSON.stringify(o)) } }), h = w.add(1, 'P', a); run(w, 3); h.gold = 77; h.slots = ['sword', 'axe']; giveBuff(h, 'vital'); h.haul.parts.gear = 3; enter(4); h.gold = 5000; h.hp = 1;
+  const v = new World({ keep: (_, o) => { a = o } }), g = v.add(1, 'P', readAccount(JSON.stringify(a))); assert.equal(v.run, null); assert.ok(v.resume(1)); assert.equal(v.L.n, 4); assert.equal(g.gold, 77); assert.deepEqual(g.slots, ['sword', 'axe']); assert.equal(g.max, h.max); assert.deepEqual(g.bf, ['vital']); assert.equal(g.haul.parts.gear, 3);
+  assert.equal(v.L.theme, w.L.theme); for (let i = 0; i < 30; i++) v.step(); assert.equal(v.resume(1), false, 'not twice');
+  const u = new World({ keep: (_, o) => { a = o } }), k = u.add(1, 'P', readAccount(JSON.stringify(a))); u.start(null); assert.equal(k.acct.cash, cashFor(77, 4, false), 'an old run is cashed in when a new one starts'); assert.equal(k.acct.run.n, 0);
+  const x = readAccount(JSON.stringify(a)); x.run.slots = ['gone', null]; const y = new World(), z = y.add(1, 'P', x); assert.equal(y.resume(1), false, 'a save this version cannot read is not lost: it is cashed in'); assert.equal(z.acct.run, null);
+});
+test('a helper is saved with the run', () => {
+  let a; const w = new World({ keep: (_, o) => { a = structuredClone(o) } }); w.add(1, 'P', acct('rogue')); w.start('wizard'); use(w); enter(2); const v = new World(); v.add(1, 'P', a); assert.ok(v.resume(1)); assert.equal(v.heroes[1].who, 'wizard'); assert.ok(v.heroes[1].bot);
+});
+test('buffs: three different ones, and nobody can hold up the party forever', () => {
+  const w = run(world('rogue', 'wizard')), [a, b] = w.heroes; nextLevel(); assert.equal(new Set(a.offer).size, 3); w.away(2, true); w.pickBuff(1, 0); assert.ok(until(w, () => w.L.n === 1, 30)); assert.equal(a.bf.length + b.bf.length, 2);
+  assert.ok(BUFFLEVELS.length >= 5);
+});
+test('chests always hold coins and energy, and party chests need everyone on a plate', () => {
+  for (let g = 0; g < 4; g++) { const w = run(world('rogue')), h = w.hero(1), o = open(w); use(w); w.items = []; w.L.things = []; addChest(o.x, o.y, g, ['icicle']); useThing(h, w.L.things[0]); for (const t of ['coin', 'energy']) assert.ok(w.items.some(i => i.type === t), g + t) }
+  const w = run(world('rogue', 'wizard')), [a, b] = w.heroes, o = open(w); use(w); w.L.things = []; addChest(o.x, o.y, 4); const c = w.L.things[0]; for (const d of [-30, 30]) w.L.things.push({ kind: 'plate', tid: d, x: o.x + d, y: o.y, r: 0 });
+  Object.assign(a, { x: o.x - 30, y: o.y }); Object.assign(b, { x: o.x, y: o.y + 40 }); w.step(); assert.ok(!c.off, 'one is not enough'); useThing(a, c); assert.ok(!c.off, 'it cannot be opened by hand'); Object.assign(b, { x: o.x + 30, y: o.y }); w.step(); assert.ok(c.off);
+});
+test('elite rooms never block the way, and rarer weapons come later', () => {
+  let some = 0; for (let k = 0; k < 150; k++) { const n = k % 15, c = newState({ client: true, fx: FX }); use(c); makeLevel(n, 'crypt', k * 7 + 1); for (const q of c.L.rooms) if (q.type === 'elite') { some++; assert.equal(q.doors.length, 1); assert.ok(n > 0) } } assert.ok(some > 30);
+  const share = n => { let k = 0; for (let i = 0; i < 4000; i++) if (['mythic', 'legendary'].includes(WEAPONS[rollWeapon(n, 0)].rar)) k++; return k / 4000 }; assert.ok(share(0) < .02); assert.ok(share(13) > .05);
+  assert.ok(WIDS.length > 100); for (let i = 0; i < 3000; i++) { const x = WEAPONS[rollWeapon(i % 15, .5)]; assert.ok(!x.nodrop && x.rar !== 'unique') }
+});
+test('a bow fires when you let go, stronger the longer you hold', () => {
+  const shot = hold => { const w = run(world('rogue')), h = w.hero(1); h.slots[0] = 'longbow'; let s = 0; for (let i = 0; i < 20; i++) { w.push(1, inp(++s, 0, 0, 0, 0)); w.step() } for (let i = 0; i < hold; i++) { w.push(1, inp(++s, 0, 0, 0, B.fire)); w.step(); assert.equal(w.shots.length, 0, 'not while holding') } w.push(1, inp(++s, 0, 0, 0, 0)); w.step(); return w.shots[0] };
+  const weak = shot(15), full = shot(150); assert.ok(weak && full); assert.ok(full.d > weak.d * 1.5); assert.ok(full.vx > weak.vx); assert.ok(full.l > 5, 'flies until it hits something');
 });
 test('the table and weapon rack only work where they should', async () => {
   const a = play(await account('Tabler')); await a.until(m => m.t === 'hello'); a.say({ t: 'solo' }); await a.until(m => m.t === 's');

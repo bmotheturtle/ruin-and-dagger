@@ -1,14 +1,13 @@
 /* Sparks, leaves, numbers and sounds, and what to do with each piece of news from the server.
    Your own hits show at once; the server confirms them a moment later. */
 import { G, P, SET, calm, play } from '/draw.js';
-import { PALS } from '/art.js';
 import { DT, L, TAU, W, clamp, pick, ri, rnd } from '/shared/state.js';
-import { kbOf } from '/shared/mobs.js';
+import { MOBS, kbOf } from '/shared/mobs.js';
+import { PARTS } from '/shared/meta.js';
 import { menu } from '/menus.js';
 import { stepShot } from '/shared/step.js';
-const SLIMEY=k=>k==='slime';
 const near=(x,y)=>G.me?Math.hypot(x-G.me.x,y-G.me.y):0;
-const pal=k=>SLIMEY(k)?[((PALS[L.theme.pal]||{}).slime||{}).e||P.e,'#ffffff']:['#e6dfc8','#d8404a'];
+const pal=k=>MOBS[k]?.col||['#e6dfc8','#d8404a'];
 const heroOf=id=>G.me&&id===G.me.id?G.mine:W.heroes.find(h=>h.id===id);
 const mobOf=id=>known.get(id);
 export const LEAF=['#d8672e','#f0953e','#b8472a','#f0c750'];
@@ -37,7 +36,7 @@ function hitFx(m,x,y,d){
   const mid=m?m.mid:6,kind=m?m.kind:'';if(m)lit.set(m.id,W.time+.09);
   if(SET.nums){const o=m&&m.lastNum;if(o&&d<2.6&&o.t>.45){o.v+=d;o.s=Math.round(o.v);o.t=.7}else{const n={x:x+rnd(-5,5),y:y-mid*2-8,s:d>=10?Math.round(d):Math.round(d*10)/10,col:d>=14?'#ffd34d':'#f7ead2',t:.7,v:d};W.nums.push(n);if(m)m.lastNum=n}}
   FX.puff(x,y-mid,d>8?6:3,m&&m.boss?['#f4f4f0','#f0c750']:pal(kind),55);FX.sfx('hit',Math.min(1.6,.6+d*.06),x,y)}
-function dieFx(id,x,y,kind){if(gone.has(id))return;gone.set(id,W.time+Math.max(.7,late+.4));FX.puff(x,y-6,16,SLIMEY(kind)?[...pal(kind),'#d8ffd0']:['#e6dfc8','#a3abbc','#d8404a'],85)}
+function dieFx(id,x,y,kind){if(gone.has(id))return;gone.set(id,W.time+Math.max(.7,late+.4));FX.puff(x,y-6,16,[...pal(kind),pal(kind)[0]],85)}
 
 /* ---------- everything that can be shown ---------- */
 export const FX={
@@ -50,13 +49,14 @@ export const FX={
   flash(id,x,y,t,big,col){const h=G.me&&id===G.me.id?G.me:W.heroes.find(q=>q.id===id);if(h)h.flash={x,y,t,big,col}},
   boom(x,y,R,col){FX.sfx('boom',Math.min(1.4,R/26),x,y);FX.jolt(Math.min(5,R/9),x,y);FX.puff(x,y-3,Math.round(R*.9),[col,'#fff6c8','#f0c750','#8a8494'],R*4.2);W.ringFx.push({x,y:y-3,R:R*.35,max:R,v:R*6,col:'#fff6c8',fill:col})},
   prop(id,mineToo){const p=L.props.find(q=>q.id===id);if(!p)return;p.fl=.08;const x=p.x+p.w/2,y=p.y+p.h/2;FX.puff(p.chunk?x+rnd(-12,12):x,p.chunk?y-rnd(0,16):y,4,p.chunk==='gold'?['#f0c750','#fff6b0']:p.chunk?['#6cc0ee','#e6fbff']:['#b87f4c','#6a452e'],70);FX.sfx('hit',.8,x,y)},
-  hit(id,d,by,x,y,kind){if(G.me&&by===G.me.id&&claim(hits,id))return;const m=known.get(id);if(gone.has(id))return;hitFx(m||null,m?m.x:x,m?m.y:y,d)},
+  hit(id,d,by,x,y,kind,crit){if(!crit&&G.me&&by===G.me.id&&claim(hits,id))return;const m=known.get(id);if(crit)W.nums.push({x,y:y-26,s:'Sharp!',col:'#ff9a4a',t:.5});if(gone.has(id))return;hitFx(m||null,m?m.x:x,m?m.y:y,d)},
   die(id,x,y,kind){if(!kind){gone.set(id,W.time+.7);return}if(gone.has(id))gone.set(id,W.time+.7);else{const m=known.get(id);dieFx(id,m?m.x:x,m?m.y:y,kind)}},
   clear(){W.warns=[];W.waves=[];W.beams=[];W.zones=W.zones.filter(z=>z.own);for(const s of W.shots)if(s.foe){s.l=0;FX.puff(s.x,s.y,2,s.col)}},
   clearBeams(){W.beams=[]},
   pop(id){const s=W.shots.find(q=>q.id===id&&q.foe);if(s){s.l=0;FX.puff(s.x,s.y,4,s.col)}},
   fade(){G.fading=true},
-  open(kind){menu(kind)},
+  open(kind,what){menu(kind,'',what)},
+  part(p,x,y){W.nums.push({x,y:y-14,s:'+1 '+PARTS[p].toLowerCase(),col:'#dba566',t:1})},
   land(w){ /* a warning circle runs out */
     if(w.spike){W.spikesFx.push({x:w.x,y:w.y,t:.45,k:w.spike});FX.puff(w.x,w.y,3,[w.col,'#e6dfc8']);FX.sfx('hit',.5,w.x,w.y)}
     else if(w.slash){W.slashFx.push({x:w.x,y:w.y-10,a:0,t:.3,R:w.R,col:w.col});FX.sfx('swing',2,w.x,w.y)}

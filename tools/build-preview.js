@@ -15,7 +15,7 @@ const out = await build({
   } }],
 });
 const script = out.outputFiles[0].text, font = readFileSync(root + 'public/vt323.woff2').toString('base64');
-const about = 'Ruin & Dagger, a playable pixel art dungeon crawler. Pick one of five characters in a camp, then fight through random rooms from floor 1-1 to 3-5 with 56 weapons, shops, chests and six bosses. Top-down action roguelike with touch joystick, mouse and keyboard controls.';
+const about = 'Ruin & Dagger, a playable pixel art dungeon crawler. Unlock and upgrade five characters in a camp, then fight through random rooms from floor 1-1 to 3-5 with over 100 weapons, 30 kinds of monsters, buffs, crafting and six bosses. Top-down action roguelike with touch joystick, mouse and keyboard controls.';
 const put = (s, a, b) => { if (!s.includes(a)) throw new Error('Missing: ' + a); return s.replace(a, () => b) };
 let html = read('public/index.html');
 html = put(html, '</title>', `</title>\n<meta name="claude:search" content="${about.replace('&', '&amp;')}">`);

@@ -16,8 +16,8 @@ const root = fileURLToPath(new URL('..', import.meta.url)), files = new Map();
 for (const [url, path, type] of [
   ['/', 'public/index.html', 'text/html; charset=utf-8'], ['/style.css', 'public/style.css', 'text/css; charset=utf-8'],
   ['/vt323.woff2', 'public/vt323.woff2', 'font/woff2'],
-  ...['state', 'input', 'weapons', 'heroes', 'world', 'mobs', 'step'].map(n => [`/shared/${n}.js`, `shared/${n}.js`, 'text/javascript; charset=utf-8']),
-  ...['game', 'net', 'draw', 'art', 'render', 'fx', 'menus'].map(n => [`/${n}.js`, `public/${n}.js`, 'text/javascript; charset=utf-8']),
+  ...['state', 'input', 'arsenal', 'meta', 'weapons', 'heroes', 'world', 'mobs', 'step'].map(n => [`/shared/${n}.js`, `shared/${n}.js`, 'text/javascript; charset=utf-8']),
+  ...['game', 'net', 'draw', 'art', 'mobart', 'render', 'fx', 'menus'].map(n => [`/${n}.js`, `public/${n}.js`, 'text/javascript; charset=utf-8']),
 ]) files.set(url, { body: readFileSync(root + path), type });
 
 const HEADERS = {
@@ -122,7 +122,7 @@ let closing = false;
 function stop() {
   if (closing) return; closing = true;
   clearInterval(clock); clearInterval(beat); clearInterval(sweep);
-  rooms.close(); // bank coins and kills from runs in progress
+  /* runs in progress were saved when their level started, so players can continue them after a restart */
   for (const ws of wss.clients) ws.close(1012, 'restarting');
   server.close(); setTimeout(() => { for (const ws of wss.clients) ws.terminate(); server.closeAllConnections(); store.close(); process.exit(0) }, 500);
 }
