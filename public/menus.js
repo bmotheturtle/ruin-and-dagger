@@ -50,6 +50,7 @@ export function menu(kind,note='',what){
   now=kind;again=null;
   if(kind==='loading'){G.phase='menu';panel(logo(),[el('p',{class:'c'},'Loading')],'title')}
   if(kind==='lost'){G.phase='menu';panel('Reconnecting',[para('The connection dropped. Your place is held for a minute.')])}
+  if(kind==='updated'){G.phase='menu';panel('New version',[para('The game was updated. If this keeps showing, close the game completely and open it again. Your money and runs are safe.'),row(btn('Load it',()=>location.reload(),'go'))])}
   if(kind==='moved'){G.phase='menu';panel('Open somewhere else',[para('This account started playing in another tab or device.'),row(btn('Play here',()=>net.open(),'go'))])}
   if(kind==='signin'){
     G.phase='menu';let busy=false;

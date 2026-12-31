@@ -7,7 +7,6 @@ import { aimOf } from '/shared/mobs.js';
 import { CAMP, FL, LQ, T, WL, cell, fights, stageName, thash } from '/shared/world.js';
 import { LEAF } from '/fx.js';
 import { CHARPRICE, has } from '/shared/meta.js';
-import { ELITE } from '/shared/mobs.js';
 import { abOf, abWait, freeEnergy, nearItem, priceFor } from '/shared/heroes.js';
 /* a charged weapon shines, and blinks when it is ready to let go */
 const glowOf=h=>!(h.chg>0)?0:h.chg>=1?(Math.floor(W.time*12)%2?.75:.3):h.chg*.35;
@@ -250,8 +249,8 @@ function hud(it){
   if(G.phase==='menu'||!G.me)return;const u=ui(),h=G.me,free=freeEnergy(h);
   /* health, shield, energy */
   r(3,3,66,33,INK);r(4,4,64,31,'#7c5a5e');r(5,5,62,29,'#57404a');
-  pic(HEART,7,6);meter(16,5,50,h.hp,h.max,'#d8404a','#ff8a94',h.hp+'/'+h.max);
-  pic(SHIELDI,7,16);meter(16,15,50,h.sh,h.maxSh,'#8a92a6','#d5dae4',Math.floor(h.sh)+'/'+h.maxSh);if(h.bonus>0){r(17,16,Math.round(48*h.bonus/3),7,'#f0c750');text('+'+h.bonus,41,16)}
+  pic(HEART,7,6);meter(16,5,50,h.hp,h.max,'#d8404a','#ff8a94',h.hp+' / '+h.max);
+  pic(SHIELDI,7,16);meter(16,15,50,h.sh,h.maxSh,'#8a92a6','#d5dae4',h.bonus>0?'':Math.floor(h.sh)+' / '+h.maxSh);if(h.bonus>0){r(17,16,Math.round(48*Math.min(1,h.bonus/3)),7,'#d8a032');r(17,16,Math.round(48*Math.min(1,h.bonus/3)),2,'#ffe58a');text(Math.floor(h.sh)+' + '+h.bonus,41,16)}
   pic(GEM,7,26);meter(16,25,50,free?1:h.en,free?1:h.maxEn,'#4a8ae0','#a8e0ff',free?'Free':Math.floor(h.en));
   let bx=72;if(W.heroes.length<2&&h.second&&L.kind==='dungeon'){pic(BADGE,bx,5);bx+=9}if(h.buff>0){text(Math.ceil(h.buff)+'s',bx,5,'#f0c750',1)}
   W.heroes.filter(q=>q!==h).forEach((a,i)=>{const y=38+i*12;r(3,y,66,11,INK);r(4,y+1,64,9,'#57404a');text(a.name.length>7?a.name.slice(0,6)+'.':a.name,6,y+2,a.state==='ok'?'#f7ead2':'#ff7a86',1);r(46,y+3,21,5,INK);r(47,y+4,clamp(Math.round(19*a.hp/a.max),0,19),3,'#d8404a');if(a.sh>0)r(47,y+4,clamp(Math.round(19*a.sh/a.maxSh),0,19),1,'#d5dae4')});
@@ -265,7 +264,7 @@ function hud(it){
     if(w){r(x+2,sy+16,21,1,RAR[w.rar].c);const s=icon(w.id),k=Math.min(1,20/s.width,13/s.height);c.drawImage(s,snap(x+12.5-s.width*k/2),snap(sy+9-s.height*k/2),s.width*k,s.height*k);
       if(on){const n=String(w.e),q=textW(n)+14;r(x+12-q/2,sy-11,q,11,INK);r(x+13-q/2,sy-10,q-2,9,'#24304c');pic(GEM,x+14-q/2,sy-9);text(n,x+22-q/2,sy-9,w.e&&!free&&h.en<w.e?'#ff7a86':'#d5f6ff',1)}}else text('-',x+12,sy+6,'#a27a78')}
   /* ability button */
-  {const[x,y]=u.skill,R=u.q,busy=h.rush>0||h.dash>0,full=busy?0:1-clamp(h.acd/abWait(h),0,1),ok=full>=1,ring=(q,f,lo=-q)=>{for(let j=Math.max(-q,lo);j<=q;j++){const k=Math.floor(Math.sqrt(q*q-j*j+.5));r(x-k,y+j,k*2+1,1,f)}};
+  {const[x,y]=u.skill,R=u.q,busy=h.rush>0||h.dash>0,full=busy?0:1-clamp(h.acd/abWait(h),0,1),ok=full>=1,ring=(q,f,lo=-q)=>{for(let j=Math.max(-q,lo);j<=q;j++){const k=Math.floor(Math.sqrt(q*q+q*.9-j*j));r(x-k,y+j,k*2+1,1,f)}};
     ring(R,INK);ring(R-1,h.ready>0?'#ffffff':ok?'#8fe0f8':'#7c5a5e');ring(R-3,'#2b2233');if(full>0)ring(R-3,ok?'#226b6b':'#33505a',Math.round((R-3)*(1-2*full)));
     const k=ABICON[abOf(h).icon];c.globalAlpha=ok?1:.5;pic(k,x-Math.floor(k.width/2),y-Math.floor(k.height/2));c.globalAlpha=1;if(!ok&&h.acd>1)text(Math.ceil(h.acd),x+.5,y-3);if(!G.touch)text('Shift',x,y-R-9)}
   if(G.touch){
@@ -277,7 +276,7 @@ function hud(it){
   }else if(G.mouse.on&&G.phase==='play'){const x=G.mouse.x-SAFE.l,y=G.mouse.y-SAFE.t,q=[[-5,0,3,1],[3,0,3,1],[0,-5,1,3],[0,3,1,3]];q.forEach(([a,b,w,h])=>r(x+a-1,y+b-1,w+2,h+2,INK));q.forEach(([a,b,w,h])=>r(x+a,y+b,w,h,P.w))}
   if(W.boss){const w=Math.min(150,SAFE.w-40),x=Math.round((SAFE.w-w)/2),y=SAFE.w<260?54:20;r(x-1,y-1,w+2,8,INK);r(x,y,w,6,'#3a1f2a');r(x,y,Math.max(1,Math.round(w*Math.max(0,W.boss.hp)/W.boss.max)),6,W.boss.rage?'#ff5a3a':'#d8404a');r(x,y,Math.max(1,Math.round(w*Math.max(0,W.boss.hp)/W.boss.max)),2,'#ff9aa5');r(x+w/2,y,1,6,INK);text(W.boss.B.n,SAFE.w/2,y-9)}
   if(L.kind==='lobby'&&G.room&&!G.msg&&!G.banner){text(G.room.n,SAFE.w/2,SAFE.w<260?42:7,'#e8d8b8')}
-  if(G.msg)text(G.msg.s,SAFE.w/2,Math.round(SAFE.h*.27),'#f0c750');
+  if(G.msg)text(G.msg.s,SAFE.w/2,Math.max(34,Math.round(SAFE.h*.19)),'#f0c750');
   if(G.banner){const a=clamp(G.banner.t,0,1)*clamp((3-G.banner.t)*3,0,1);c.globalAlpha=a;const y=Math.round(SAFE.h*.3);r(-SAFE.l,y-6,VW+1,38,'rgba(20,16,28,.7)');const k=label(G.banner.a,'#f0c750');c.drawImage(k,Math.round(SAFE.w/2-k.width),y-3,k.width*2,k.height*2);text(G.banner.b,SAFE.w/2,y+19);c.globalAlpha=1}
 }
 function miniMap(){

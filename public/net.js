@@ -10,11 +10,11 @@ export class Net {
   close() { const w = this.ws; this.ws = null; clearTimeout(this.timer); w?.close() }
   open() {
     this.close();
-    const ws = this.ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+    const ws = this.ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws?v=' + (document.querySelector('meta[name=version]')?.content || ''));
     ws.onmessage = e => { if (this.ws !== ws) return; this.wait = 500; const m = JSON.parse(e.data); this.on[m.t]?.(m) };
     ws.onclose = e => {
       if (this.ws !== ws) return; this.ws = null;
-      if (e.code === 4001) return this.on.moved(); if (e.code === 4003) return this.on.out();
+      if (e.code === 4001) return this.on.moved(); if (e.code === 4010) return this.on.updated(); if (e.code === 4003) return this.on.out();
       this.on.lost(); this.retry();
     };
   }

@@ -46,7 +46,8 @@ export function attack(h,pull=1){
 function fire(h,w){
   const a=h.aim,m=origin(h),N=w.num+(w.num>2&&has(h,'pellets')?2:0),sp=w.num>1?w.sp:w.sp*(has(h,'focus')?.5:1);
   if(w.t==='shot'){
-    for(let i=0;i<N;i++)shotFrom(h,w,m.x,m.y,a+(N>1?(i/(N-1)-.5)*sp:rnd(-sp/2,sp/2)));
+    if(w.num===2&&!w.home)for(const o of[-3,3])shotFrom(h,w,m.x-Math.sin(a)*o,m.y+Math.cos(a)*o,a+rnd(-sp/2,sp/2)*.5); /* two barrels side by side, both on target */
+    else for(let i=0;i<N;i++)shotFrom(h,w,m.x,m.y,a+(N>1?(i/(N-1)-.5)*sp:rnd(-sp/2,sp/2)));
     if(w.kick)flash(h,m.x,m.y,.05,w.kick>2,w.col[0]);
     sfx(w.cd>.6?'heavy':w.look==='star'||w.look==='orb'?'zap':'shoot',w.cd<.12?.6:1);
   }else if(w.t==='lob'){

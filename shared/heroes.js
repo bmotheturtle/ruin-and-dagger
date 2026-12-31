@@ -3,7 +3,7 @@ import { L, TAU, W, angDiff, clamp, dist, feel, free, jolt, later, num, puff, rn
 import { FL, T, addItem, blocked, moveBody, propsNear, useThing } from './world.js';
 import { RAR, WEAPONS, afford, attack, chainBolt, shotFrom, swing, view } from './weapons.js';
 import { PASSIVE, START2, has } from './meta.js';
-import { boom, pop } from './step.js';
+import { pop } from './step.js';
 import { clearFoes, hitMob } from './mobs.js';
 export const abPow=()=>1+.16*(L&&L.n>0?L.n:0); /* abilities grow with depth so they stay useful */
 const way=h=>{const[x,y]=h.mv,l=Math.hypot(x,y);return l>.1?[x/l,y/l]:[Math.cos(h.aim),Math.sin(h.aim)]};
@@ -81,7 +81,7 @@ function getUp(h,hp,sh){
 }
 export const canSee=(a,x,y)=>{const dx=x-a.x,dy=y-a.y,n=Math.ceil(Math.hypot(dx,dy)/7);for(let i=1;i<n;i++)if(blocked(a.x+dx*i/n,a.y+dy*i/n,1,1,1))return false;return true};
 export function findTarget(h,max){
-  let b=null,q=1e9;for(const m of W.mobs){if(m.dead)continue;const d=dist(m,h);if(d>max)continue;const s=d+(canSee(h,m.x,m.y)?0:300);if(s<q){q=s;b=m}}
+  let b=null,q=1e9;for(const m of W.mobs){if(m.dead||m.under)continue;const d=dist(m,h);if(d>max)continue;const s=d+(canSee(h,m.x,m.y)?0:300);if(s<q){q=s;b=m}}
   if(!b)for(const p of propsNear(h.x,h.y,64))if(p.chunk){const x=p.x+p.w/2,y=p.y+p.h/2;return{x,y,mid:4}}
   return b}
 export const nearItem=h=>{let b=null,q=30;for(const i of W.items)if(i.type==='weapon'||i.price){const d=dist(i,h);if(d<q){q=d;b=i}}for(const t of L.things){if(t.off||!t.r)continue;const d=Math.hypot(t.x-h.x,t.y-h.y);if(d<(t.r||26)&&d<q+(t.r||0)){q=d;b=t}}return b};
@@ -92,7 +92,7 @@ function takeWeapon(h,id,x,y){
   h.sw=-1;h.chg=0;h.cd=.15;h.side=1;const w=WEAPONS[id];num(h.x,h.y-32,w.n,RAR[w.rar].c);puff(h.x,h.y-8,8,['#f0c750','#f4f4f0']);sfx('pick')}
 /* server only */
 function interact(h){
-  if(h.state!=='ok'||h.sw>=0)return;const it=nearItem(h);if(!it)return;W.src=h;
+  if(h.state!=='ok')return;const it=nearItem(h);if(!it)return;W.src=h;
   if(it.kind){useThing(h,it);return}
   if(it.bank!=null){ /* camp: paid with cash, kept for the next run */
     if(!h.acct||h.acct.cash<it.price){tell(h,'Not enough cash',1.2);return}h.acct.cash-=it.price;h.acct.carry=it.id;sfx('coin');W.trade[it.bank]=null;tell(h,'Yours for the next run',1.6);h.slots[1]=null;W.changed?.(h)
@@ -113,7 +113,7 @@ export function updateHero(h,dt,inp){
   if(h.state==='ok'){
     if(h.acd>0&&(h.acd-=dt)<=0)h.ready=.25;
     h.cd-=dt*h.rate;h.mv=[inp.x,inp.y];const mag=Math.hypot(inp.x,inp.y);h.moving=mag>.1;h.aimD=inp.d;
-    if(inp.swap&&h.sw<0){h.chg=0;if(h.slots[1-h.cur]){h.cur=1-h.cur;h.cd=Math.max(h.cd*.5,.12);h.side=1;const w=WEAPONS[h.slots[h.cur]];feel('num',h.x,h.y-32,w.n,RAR[w.rar].c);feel('sfx','click',1,h.x,h.y)}else feel('say','Your second slot is empty',1.2)}
+    if(inp.swap){h.chg=0;if(h.slots[1-h.cur]){h.sw=-1;h.cur=1-h.cur;h.cd=Math.max(h.cd*.5,.12);h.side=1;const w=WEAPONS[h.slots[h.cur]];feel('num',h.x,h.y-32,w.n,RAR[w.rar].c);feel('sfx','click',1,h.x,h.y)}else feel('say','Your second slot is empty',1.2)}
     if(inp.grab&&W.server)free(()=>interact(h));
     const sp=h.C.spd*(h.buff>0?1.3:1)*(h.slow>0?.55:1)*(has(h,'swift')?1.12:1)*(h.veil>0&&h.lv>4?1.25:1)*(h.chg>0?.75:1);if(h.slow>0)h.slow-=dt;
     const g=1-Math.exp(-20*dt);h.vx+=(inp.x*sp-h.vx)*g;h.vy+=(inp.y*sp-h.vy)*g;

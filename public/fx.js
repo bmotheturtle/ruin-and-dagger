@@ -34,7 +34,7 @@ export function settle(dt){
   for(const[k,t]of gone)if(t<W.time)gone.delete(k);for(const[k,t]of lit)if(t<W.time)lit.delete(k)}
 function hitFx(m,x,y,d){
   const mid=m?m.mid:6,kind=m?m.kind:'';if(m)lit.set(m.id,W.time+.09);
-  if(SET.nums){const o=m&&m.lastNum;if(o&&d<2.6&&o.t>.45){o.v+=d;o.s=Math.round(o.v);o.t=.7}else{const n={x:x+rnd(-5,5),y:y-mid*2-8,s:d>=10?Math.round(d):Math.round(d*10)/10,col:d>=14?'#ffd34d':'#f7ead2',t:.7,v:d};W.nums.push(n);if(m)m.lastNum=n}}
+  if(SET.nums){const o=m&&m.lastNum;if(o&&d<4&&o.t>.4&&o.v<40){o.v+=d;o.s=Math.round(o.v);o.t=.7}else{const n={x:x+rnd(-5,5),y:y-mid*2-8,s:d>=10?Math.round(d):Math.round(d*10)/10,col:d>=14?'#ffd34d':'#f7ead2',t:.7,v:d};W.nums.push(n);if(m)m.lastNum=n}}
   FX.puff(x,y-mid,d>8?6:3,m&&m.boss?['#f4f4f0','#f0c750']:pal(kind),55);FX.sfx('hit',Math.min(1.6,.6+d*.06),x,y)}
 function dieFx(id,x,y,kind){if(gone.has(id))return;gone.set(id,W.time+Math.max(.7,late+.4));FX.puff(x,y-6,16,[...pal(kind),pal(kind)[0]],85)}
 

@@ -32,7 +32,7 @@ export function stepShot(s,dt){
     if(s.ret){s.v0=s.v0||[s.vx,s.vy];s.vx-=s.v0[0]*dt*.95;s.vy-=s.v0[1]*dt*.95}
     if(s.curve)turnBy(s,s.curve*dt)
   }else{
-    if(s.home){let b=null,q=95;for(const m of W.mobs)if(!m.dead&&!(s.hit&&s.hit.has(m.id))){const v=view(m,s.lag),d=Math.hypot(v.x-s.x,v.y-m.mid-s.y);if(d<q){q=d;b=[v.x,v.y-m.mid]}}if(b)bend(s,b[0],b[1],s.home*dt)}
+    if(s.home){let b=null,q=150;for(const m of W.mobs)if(!m.dead&&!(s.hit&&s.hit.has(m.id))){const v=view(m,s.lag),d=Math.hypot(v.x-s.x,v.y-m.mid-s.y);if(d<q){q=d;b=[v.x,v.y-m.mid]}}if(b)bend(s,b[0],b[1],s.home*dt)}
     if(s.wob)turnBy(s,Math.sin(s.t*9+s.wob)*3.2*dt);
     if(s.look==='bubble'){s.vx*=Math.pow(.6,dt);s.vy*=Math.pow(.6,dt);s.vy-=2*dt}
     if(s.pull&&!ghost){s.tick=(s.tick||0)-dt;if(W.server)for(const m of W.mobs)if(!m.dead&&!m.boss){const d=Math.hypot(m.x-s.x,m.y-s.y-6);if(d<s.pull&&d>5){const a=Math.atan2(s.y+6-m.y,s.x-m.x);m.kx+=Math.cos(a)*620*dt;m.ky+=Math.sin(a)*620*dt}}
@@ -87,7 +87,7 @@ function harm(dt){
   for(const w of W.waves)for(const h of up){const d=Math.hypot(h.x-w.x,(h.y-w.y)/.8);if(Math.abs(d-w.R)<w.w)if(hurt(h,1,Math.atan2(h.y-w.y,h.x-w.x))&&w.slow)h.slow=1.5}
   for(const b of W.beams)if(!(b.warn>0)){const x=b.own.x,y=b.own.y-14,cs=Math.cos(b.a),sn=Math.sin(b.a);for(const h of up){const u=(h.x-x)*cs+(h.y-6-y)*sn,v=Math.abs(-(h.x-x)*sn+(h.y-6-y)*cs);if(u>10&&u<b.L&&v<b.w+3)hurt(h,1,b.a+Math.PI/2)}}
   for(const m of W.mines){W.src=m;m.t+=dt;if(m.t>.45&&W.mobs.some(q=>!q.dead&&dist(q,m)<q.rad+11)||m.t>22){m.dead=true;boom(m.x,m.y,m.ex,m.d,m.own,null,'#d8404a')}}W.mines=W.mines.filter(m=>!m.dead);
-  for(const t of W.turrets){W.src=t;t.t-=dt;t.fl-=dt;t.up=Math.min(1,t.up+dt*5);t.cd-=dt*(t.own.buff>0?1.35:1);let b=null,q=165;for(const m of W.mobs)if(!m.dead){const d=dist(m,t);if(d<q&&canSee(t,m.x,m.y)){q=d;b=m}}if(b){t.aim=Math.atan2(b.y-b.mid-(t.y-10),b.x-t.x);if(t.cd<=0){t.cd=t.quick?.22:.42;shotFrom(t.own,{id:'pistol',v:240,l:.9,d:2.6*abPow()*(has(t.own,'friends')?1.5:1),kb:40,look:'dot',col:['#f0c750','#fff6c8']},t.x+Math.cos(t.aim)*11,t.y-11+Math.sin(t.aim)*9,t.aim+rnd(-.04,.04),{tur:true,lag:0});sfx('shoot',.6)}}if(t.hp<=0||t.t<=0){t.dead=true;boom(t.x,t.y,22,6*abPow(),t.own,null,'#a3abbc')}}W.turrets=W.turrets.filter(t=>!t.dead);
+  for(const t of W.turrets){W.src=t;t.t-=dt;t.fl-=dt;t.up=Math.min(1,t.up+dt*5);t.cd-=dt*(t.own.buff>0?1.35:1);let b=null,q=165;for(const m of W.mobs)if(!m.dead&&!m.under){const d=dist(m,t);if(d<q&&canSee(t,m.x,m.y)){q=d;b=m}}if(b){t.aim=Math.atan2(b.y-b.mid-(t.y-10),b.x-t.x);if(t.cd<=0){t.cd=t.quick?.22:.42;shotFrom(t.own,{id:'pistol',v:240,l:.9,d:2.6*abPow()*(has(t.own,'friends')?1.5:1),kb:40,look:'dot',col:['#f0c750','#fff6c8']},t.x+Math.cos(t.aim)*11,t.y-11+Math.sin(t.aim)*9,t.aim+rnd(-.04,.04),{tur:true,lag:0});sfx('shoot',.6)}}if(t.hp<=0||t.t<=0){t.dead=true;boom(t.x,t.y,22,6*abPow(),t.own,null,'#a3abbc')}}W.turrets=W.turrets.filter(t=>!t.dead);
   for(const z of W.circles){z.t-=dt;z.a+=dt;for(const h of up)if(Math.hypot(h.x-z.x,(h.y-z.y)/.62)<z.R){W.src=h;
       if(!z.got.has(h.id)){z.got.add(h.id);h.bonus=3;puff(h.x,h.y-10,14,['#f0c750','#fff6c8']);num(h.x,h.y-32,'Blessed','#f0c750');sfx('heal')}h.buff=10;
       h.healT+=dt;if(h.healT>1.3){h.healT=0;if(h.hp<h.max){h.hp++;num(h.x,h.y-32,'+1','#7cff9a');puff(h.x,h.y-8,6,['#7cff9a','#fff'])}}}}W.circles=W.circles.filter(z=>z.t>0);

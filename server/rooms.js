@@ -1,7 +1,7 @@
 /* Parties: who is playing together, and passing messages between sockets and the World. */
 import { randomInt } from 'node:crypto';
 import { World } from './world.js';
-import { MAX_PARTY, TICK } from '../shared/state.js';
+import { MAX_PARTY } from '../shared/state.js';
 import { readInput } from '../shared/input.js';
 import { CIDS } from '../shared/heroes.js';
 import { viewAccount } from '../shared/meta.js';

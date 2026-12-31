@@ -6,6 +6,7 @@ import { openDb } from './db.js';
 import { makeAuth, HttpError } from './auth.js';
 import { Rooms } from './rooms.js';
 import { TICK } from '../shared/state.js';
+import { createHash } from 'node:crypto';
 
 const PORT = Number(process.env.PORT || 3000), HOST = '0.0.0.0', DATA = process.env.DATA_DIR || '/data';
 const PROXY = process.env.TRUST_PROXY === '1'; // only behind your own reverse proxy
@@ -19,6 +20,10 @@ for (const [url, path, type] of [
   ...['state', 'input', 'arsenal', 'meta', 'weapons', 'heroes', 'world', 'mobs', 'step'].map(n => [`/shared/${n}.js`, `shared/${n}.js`, 'text/javascript; charset=utf-8']),
   ...['game', 'net', 'draw', 'art', 'mobart', 'render', 'fx', 'menus'].map(n => [`/${n}.js`, `public/${n}.js`, 'text/javascript; charset=utf-8']),
 ]) files.set(url, { body: readFileSync(root + path), type });
+
+/* Every page carries the version it came from. After an update, pages that were left open are told to reload instead of playing on with old rules. */
+const VERSION = createHash('sha256').update(Buffer.concat([...files.values()].map(f => f.body))).digest('hex').slice(0, 12);
+{ const f = files.get('/'), html = f.body.toString(); if (!html.includes('%VERSION%')) throw new Error('index.html has lost its version tag'); f.body = Buffer.from(html.replace('%VERSION%', VERSION)) }
 
 const HEADERS = {
   'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'Cross-Origin-Opener-Policy': 'same-origin',
@@ -82,15 +87,20 @@ const wss = new WebSocketServer({ noServer: true, maxPayload: 2048, perMessageDe
 server.on('upgrade', (req, sock, head) => {
   sock.on('error', () => {});
   const no = s => sock.end(`HTTP/1.1 ${s}\r\nConnection: close\r\n\r\n`);
-  let user, t, ip;
+  let user, t, ip, current;
   try {
-    if (req.url !== '/ws') return no('404 Not Found');
+    const [path, query] = (req.url || '').split('?'); if (path !== '/ws') return no('404 Not Found'); current = query === 'v=' + VERSION;
     if (!sameSite(req)) return no('403 Forbidden');
     t = token(req); user = auth.who(t); if (!user) return no('401 Unauthorized');
     ip = address(req); if ((perIp.get(ip) || 0) >= 20) return no('429 Too Many Requests');
   } catch (e) { console.error(e); return no('500 Internal Server Error') }
   wss.handleUpgrade(req, sock, head, ws => {
     const me = { id: user.id, name: user.name };
+    if (!current) { // an old page: newer ones reload themselves on 4010, the oldest can only show a message
+      const old = JSON.stringify({ t: 'lobby', user: me, stats: {}, m: 'The game was updated. Close it completely, then open it again. Your money is safe.' });
+      ws.alive = true; ws.still = () => !!auth.who(t); ws.on('pong', () => { ws.alive = true }); ws.on('error', () => {}); if (/^\/ws\?v=/.test(req.url)) return ws.close(4010, 'updated');
+      ws.send(JSON.stringify({ t: 'hello', user: me, stats: {} })); ws.send(old); ws.on('message', d => { if (!String(d).includes('"ping"') && ws.readyState === 1) ws.send(old) }); return;
+    }
     perIp.set(ip, (perIp.get(ip) || 0) + 1); if (!sockets.has(t)) sockets.set(t, new Set()); sockets.get(t).add(ws);
     ws.alive = true; ws.still = () => !!auth.who(t);
     let tokens = 200, at = Date.now();

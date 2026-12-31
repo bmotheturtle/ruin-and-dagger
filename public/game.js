@@ -120,6 +120,7 @@ function camera(dt){
   if(G.phase==='menu'||!G.me){cam.x=CAMP+Math.sin(W.time*.12)*90;cam.y=14*16+Math.sin(W.time*.17)*22;return}
   const h=G.me.state==='poof'&&W.heroes.find(q=>q.state==='ok')||G.me;let lx=0,ly=0; /* watch a friend while you are out */
   if(G.me.state==='ok'){if(G.mouse.on&&!G.touch){lx=clamp((G.mouse.x-VW/2)*.16,-26,26);ly=clamp((G.mouse.y-VH/2)*.16,-20,20)}else{lx=Math.cos(G.me.aim)*14;ly=Math.sin(G.me.aim)*14}}
+  if(W.boss&&h===G.me){lx+=clamp((W.boss.x-h.x)*.28,-36,36);ly+=clamp((W.boss.y-20-h.y)*.35,-34,34)} /* keep the boss in view */
   const slow=ease(G.mouse.on&&!G.touch?7:5,dt),fast=ease(11,dt);cam.lx+=(lx-cam.lx)*slow;cam.ly+=(ly-cam.ly)*slow;cam.fx+=(h.x-cam.fx)*fast;cam.fy+=(h.y-8-cam.fy)*fast;cam.x=cam.fx+cam.lx;cam.y=cam.fy+cam.ly}
 
 /* ---------- pointer and keys ---------- */
@@ -164,6 +165,9 @@ export const net=new Net({
   pong(m){ping=Math.max(0,Math.round(performance.now()-m.n))},
   lost(){if(!G.user)return;quiet();menu('lost')},
   moved(){quiet();menu('moved')},
+  updated(){ /* the server has a newer version: fetch it, but never reload in circles */
+    const now=Date.now();let last=0;try{last=+sessionStorage.getItem('ruin-reload')||0;sessionStorage.setItem('ruin-reload',now)}catch{last=now}
+    if(now-last>15000)location.reload();else{quiet();menu('updated')}},
   out(){G.user=null;quiet();menu('signin','Please log in again.')},
 });
 
@@ -174,6 +178,13 @@ function loop(t){
   requestAnimationFrame(loop);const dt=Math.min(.1,(t-last)/1000||0);last=t;
   if(G.phase==='play'){frames++;if(t-since>1000){if(t-since<2000)fps=Math.round(frames*1000/(t-since));since=t;frames=0}}
   if(!(G.phase==='pause'&&G.party?.solo)){update(dt);camera(dt)}draw()}
-new ResizeObserver(size).observe(document.getElementById('scr'));addEventListener('orientationchange',()=>{for(const t of[0,150,400,900])setTimeout(()=>{scrollTo(0,0);size()},t)}); /* phones report the old size for a moment after turning */
+new ResizeObserver(size).observe(document.getElementById('scr'));/* phones report the old size for a moment after turning, and iPhones can keep reading touches from where the screen used to be.
+   Setting the viewport again makes them measure it afresh. */
+const vp=document.querySelector('meta[name=viewport]'),vpText=vp?.content;
+const settleScreen=()=>{scrollTo(0,0);size()};
+addEventListener('orientationchange',()=>{letGo();if(vp)vp.content=vpText.replace(',viewport-fit=cover','');setTimeout(()=>{if(vp)vp.content=vpText;settleScreen()},60);for(const t of[200,450,900,1500])setTimeout(settleScreen,t)});
+/* no copy menu, magnifier, zoom or text selection while playing */
+for(const t of['touchstart','touchmove','touchend'])cv.addEventListener(t,e=>e.preventDefault(),{passive:false});
+for(const t of['selectstart','contextmenu','gesturestart','dblclick'])document.addEventListener(t,e=>{if(e.target.tagName!=='INPUT')e.preventDefault()});
 addEventListener('resize',size);visualViewport?.addEventListener('resize',size);size();quiet();requestAnimationFrame(loop);menu('loading');
 try{G.user=(await api('me')).user;if(G.user)net.open();else menu('signin')}catch(e){menu('signin',e.message)}

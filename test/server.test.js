@@ -23,13 +23,15 @@ const boot = () => new Promise((ok, no) => {
   proc.stdout.once('data', ok); proc.once('exit', c => no(new Error('exit ' + c)));
 });
 const halt = () => new Promise(r => { proc.removeAllListeners('exit'); proc.once('exit', r); proc.kill('SIGTERM') });
-before(boot); after(async () => { await halt(); rmSync(dir, { recursive: true }) });
+after(async () => { await halt(); rmSync(dir, { recursive: true }) });
 
 const post = (path, body, { ip = '10.0.0.1', origin = base, cookie = '' } = {}) => fetch(base + '/api/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: origin, Cookie: cookie, 'X-Forwarded-For': ip }, body: JSON.stringify(body) });
 const jar = r => r.headers.get('set-cookie').split(';')[0];
 let n = 0; const account = async name => jar(await post('register', { name, password: 'correct horse' }, { ip: '10.1.0.' + ++n }));
-function play(cookie, origin = base) {
-  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers: { Cookie: cookie, Origin: origin } }), log = [];
+let version = null;
+before(async () => { await boot(); version = (await (await fetch(base + '/')).text()).match(/name="version" content="(\w+)"/)[1] });
+function play(cookie, origin = base, v = version) {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws${v ? '?v=' + v : ''}`, { headers: { Cookie: cookie, Origin: origin } }), log = [];
   ws.on('message', d => log.push(JSON.parse(d))); ws.on('error', () => {});
   return { ws, log, say: o => ws.send(JSON.stringify(o)), until: async f => { for (let i = 0; i < 300; i++) { const m = log.find(f); if (m) return m; await new Promise(r => setTimeout(r, 10)) } throw new Error('timed out: ' + f) }, shut: new Promise(r => { ws.on('close', c => r(c)); ws.on('unexpected-response', (_, x) => { r(x.statusCode); ws.terminate() }) }) };
 }
@@ -74,6 +76,10 @@ test('two players share a party; junk gets you disconnected', async () => {
   b.say({ t: 'i', s: 1, a: [[9999, 0, 0, 0, 0]] }); assert.equal(await b.shut, 1008);
   a.say({ t: 'camp' }); await new Promise(r => setTimeout(r, 100)); assert.equal(a.log.filter(m => m.t === 'start').length, 1, 'one player cannot pull a party back to camp mid-run');
   a.ws.close();
+});
+test('pages from before an update are told to reload', async () => {
+  const c = await account('Stale'); assert.equal(await play(c, base, 'abc').shut, 4010);
+  const old = play(c, base, ''); const m = await old.until(m => m.t === 'lobby'); assert.match(m.m, /updated/); old.say({ t: 'solo' }); await new Promise(r => setTimeout(r, 150)); assert.ok(!old.log.some(m => m.t === 'start'), 'an old page cannot play on'); old.ws.close();
 });
 test('logging out ends play', async () => {
   const c = await account('Leaver'), p = play(c); await p.until(m => m.t === 'hello'); await post('logout', {}, { cookie: c }); assert.equal(await p.shut, 4003);
@@ -222,6 +228,15 @@ test('elite rooms never block the way, and rarer weapons come later', () => {
   let some = 0; for (let k = 0; k < 150; k++) { const n = k % 15, c = newState({ client: true, fx: FX }); use(c); makeLevel(n, 'crypt', k * 7 + 1); for (const q of c.L.rooms) if (q.type === 'elite') { some++; assert.equal(q.doors.length, 1); assert.ok(n > 0) } } assert.ok(some > 30);
   const share = n => { let k = 0; for (let i = 0; i < 4000; i++) if (['mythic', 'legendary'].includes(WEAPONS[rollWeapon(n, 0)].rar)) k++; return k / 4000 }; assert.ok(share(0) < .02); assert.ok(share(13) > .05);
   assert.ok(WIDS.length > 100); for (let i = 0; i < 3000; i++) { const x = WEAPONS[rollWeapon(i % 15, .5)]; assert.ok(!x.nodrop && x.rar !== 'unique') }
+});
+test('swapping weapons and picking things up work in the middle of an attack', () => {
+  for (let k = 0; k < 12; k++) for (const b of [B.swap, B.grab]) {
+    const w = run(world('rogue')), h = w.hero(1); let s = 0; h.slots = ['dagger', b === B.swap ? 'pistol' : null]; use(w); w.items = [{ n: 9e5, t: 1, type: 'weapon', id: 'axe', x: h.x + 5, y: h.y }];
+    for (let i = 0; i < 6 + k; i++) { w.push(1, inp(++s, 0, 0, 0, B.fire)); w.step() } w.push(1, inp(++s, 0, 0, 0, B.fire | b)); w.step(); assert.ok(b === B.swap ? h.cur === 1 : h.slots.includes('axe'));
+  }
+});
+test('weapons that fire two shots hit what they are aimed at, at any distance', () => {
+  for (const id of WIDS.filter(i => WEAPONS[i].t === 'shot' && WEAPONS[i].num === 2 && WEAPONS[i].l > 3)) { const w = run(world('rogue')), h = w.hero(1); w.L.grid.fill(1); w.L.props = []; w.L.pg.clear(); w.L.rooms.forEach(q => { q.state = 2 }); h.slots[0] = id; use(w); const m = addMob('snapjaw', h.x + 170, h.y); m.hp = m.max = 1e4; m.stun = 99; let s = 0; for (let i = 0; i < 240; i++) { w.push(1, inp(++s, 0, 0, 0, B.fire)); w.step() } assert.ok(m.hp < 1e4 - 5, id) }
 });
 test('a bow fires when you let go, stronger the longer you hold', () => {
   const shot = hold => { const w = run(world('rogue')), h = w.hero(1); h.slots[0] = 'longbow'; let s = 0; for (let i = 0; i < 20; i++) { w.push(1, inp(++s, 0, 0, 0, 0)); w.step() } for (let i = 0; i < hold; i++) { w.push(1, inp(++s, 0, 0, 0, B.fire)); w.step(); assert.equal(w.shots.length, 0, 'not while holding') } w.push(1, inp(++s, 0, 0, 0, 0)); w.step(); return w.shots[0] };

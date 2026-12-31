@@ -1,5 +1,5 @@
 /* All pictures: characters, mobs, bosses, scenery and icons */
-import { INK, P, c, disc, flashOf, mk, outlined, pic, pline, r, setOf, spr, sprite, sx_, sy_, tint } from '/draw.js';
+import { INK, P, c, disc, flashOf, mk, outlined, pline, r, setOf, spr, sprite, sx_, sy_, tint } from '/draw.js';
 import { INKS, MOBPIC } from '/mobart.js';
 import { TAU } from '/shared/state.js';
 import { WEAPONS } from '/shared/weapons.js';
