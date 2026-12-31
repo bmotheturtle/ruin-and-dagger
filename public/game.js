@@ -10,7 +10,7 @@ import { CAMP, blocked, dropProp, makeLevel, makeLobby, stageName, thing } from 
 import { draw, paintGround, ui } from '/render.js';
 import { BOSS, KINDS, MOBS } from '/shared/mobs.js';
 import { roomAt, stepShots, stepThings, stepTimers } from '/shared/step.js';
-import { complain, hide, menu, pause, refresh, resume, shown } from '/menus.js';
+import { complain, hide, landed, loading, menu, pause, refresh, resume, shown } from '/menus.js';
 import { Net, api } from '/net.js';
 let seq=0,pending=[],outbox=[],taps=0,acc=0,prev={x:0,y:0},err={x:0,y:0},snaps=[],clock=0,live=false,ping=null,fps=0,known4=new Map();
 const tap=b=>{if(G.phase==='play'&&G.mine?.state==='ok')taps|=b};
@@ -54,8 +54,7 @@ function newLevel(v){
   for(const k of['mobs','shots','lobs','mines','zones','warns','waves','beams','rays','bolts','ringFx','spikesFx','slashFx','parts','leaves','gusts','items','nums','marks','turrets','circles','timers'])W[k]=[];
   W.boss=null;clearGuesses();known4=new Map();snaps=[];
   if(v.kind==='lobby')makeLobby();else makeLevel(v.n,v.th,v.seed);
-  for(const g of L.gates)g.t=0;paintGround();G.fade=1;G.fading=false;G.shake=0;G.msg=null;G.room=null;
-  G.banner=v.kind==='lobby'?null:{a:stageName(v.n),b:L.theme.n+(v.n%5===4?': boss':''),t:3};if(v.kind!=='lobby')FX.sfx('door')}
+  for(const g of L.gates)g.t=0;paintGround();G.fade=1;G.fading=false;G.shake=0;G.msg=null;G.room=null;G.bad=!!v.bad;G.banner=null;if(v.kind!=='lobby')FX.sfx('door')}
 function onSnap(s){
   if(!live)return;
   if(s.lv)newLevel(s.lv);if(!L)return;
@@ -67,7 +66,7 @@ function onSnap(s){
   if(s.circles)W.circles=s.circles.map(([id,x,y,R,end])=>({id,x,y,R,end,a:0,t:0}));
   if(s.it){if(s.lv)known4=new Map();for(const[n,type,x,y,id,price]of s.it[0]){const o=known4.get(n)||{n,t:0,x,y};Object.assign(o,{type,id:id||undefined,price,fresh:false,tx:x,ty:y});known4.set(n,o)}for(const n of s.it[1])known4.delete(n);W.items=[...known4.values()]}
   if(s.haul!==undefined)G.haul=s.haul;correct(s,!!s.lv);
-  if(s.me.offer&&G.phase!=='over'){G.left=s.me.pick;if(shown()!=='buffs')menu('buffs')}else if(!s.me.offer&&shown()==='buffs')resume();snaps.push(s);if(snaps.length>30)snaps.shift();
+  if(s.lv?.kind==='dungeon')landed(s.lv.n,s.lv.th);else if(s.me.go&&G.phase!=='over')loading(...s.me.go,s.me.offer,s.me.pick);snaps.push(s);if(snaps.length>30)snaps.shift();
   if(Math.abs(s.k-clock)>30){clock=s.k-4;between(0)}if(s.lv){between(0);snapCam()}
   setLate((ping??60)/1000+Math.max(0,s.k-clock)/TICK+.03);
   if(s.ev)news(s.ev,clamp(pending.length,0,20));
@@ -111,7 +110,7 @@ function update(dt){
   const f=Math.exp(-14*dt),q=acc/DT,rev=G.me.rev;err.x*=f;err.y*=f;
   Object.assign(G.me,G.mine,{x:mix(prev.x,G.mine.x,q)+err.x,y:mix(prev.y,G.mine.y,q)+err.y,name:G.user.name,rev});
   for(const h of W.heroes)trail(h,dt);fadeFx(dt);
-  G.room=roomAt(G.me.x,G.me.y)||G.room}
+  const q2=roomAt(G.me.x,G.me.y)||G.room;if(q2!==G.room){G.room=q2;G.roomT=W.time}}
 
 /* ---------- camera: glides, while aiming jumps ---------- */
 const ease=(k,dt)=>1-Math.exp(-k*dt);
@@ -129,7 +128,7 @@ const near2=(x,y,p,R)=>Math.hypot(x-p[0],y-p[1])<R;
 cv.addEventListener('pointerdown',e=>{
   e.preventDefault();wakeSound();cv.focus({preventScroll:true});G.touch=e.pointerType!=='mouse';if(G.phase!=='play'||!G.me)return;const[x0,y0]=at(e),x=x0-SAFE.l,y=y0-SAFE.t,u=ui();try{cv.setPointerCapture(e.pointerId)}catch{}
   if(x>SAFE.w-26&&y<22)return pause();
-  if(x>u.slots[0]-2&&x<u.slots[0]+53&&y>u.slots[1]-10&&y<u.slots[1]+20)return tap(B.swap);
+  if(x>u.slots[0]-2&&x<u.slots[0]+53&&y>u.slots[1]-3&&y<u.slots[1]+20)return tap(B.swap);
   if(near2(x,y,u.skill,u.q+3))return tap(B.ab);
   if(near2(x,y,u.act,u.q+4)&&nearItem(G.me))return tap(B.grab);
   if(!G.touch){G.mouse={x:x0,y:y0,on:true,down:e.button===0};if(e.button===2)tap(B.swap);return}

@@ -51,15 +51,15 @@ export class World {
   resetInput(id) { const p = this.pads.get(id); if (p) Object.assign(p, { queue: [], last: null, ack: 0 }) }
   resetQueue(id) { const p = this.pads.get(id); if (p) p.queue = [] }
   camp() { use(this); toCamp() }
-  start(helper) {
+  start(helper, bad = false) {
     use(this); if (this.run || !this.heroes.length) return false;
     if (helper && this.heroes.length === 1) this.heroes.push(newHero(helper, HELPER, true, { lv: Math.min(4, this.heroes[0].acct.ups[helper] || 0) }));
     const old = this.heroes.filter(h => !h.bot).map(h => [h, this.settle(h)]);
-    startRun(); for (const [h, got] of old) if (got) tell(h, 'Your saved run became ' + got.cash + ' cash', 3); return true;
+    startRun(bad === true); for (const [h, got] of old) if (got) tell(h, 'Your saved run became ' + got.cash + ' cash', 3); return true;
   }
   /* ---------- a run is saved whenever a level starts ---------- */
   photo(h) {
-    const o = { rid: this.run.rid, n: this.run.n, themes: this.run.themes, party: this.heroes.filter(q => !q.bot).length > 1, haul: structuredClone(h.haul) }, bot = this.heroes.find(q => q.bot);
+    const o = { rid: this.run.rid, n: this.run.n, bad: !!this.run.bad, themes: this.run.themes, party: this.heroes.filter(q => !q.bot).length > 1, haul: structuredClone(h.haul) }, bot = this.heroes.find(q => q.bot);
     for (const k of KEPT) o[k] = h[k]; if (bot) { o.helper = {}; for (const k of KEPT) o.helper[k] = bot[k] } return structuredClone(o);
   }
   restore(h, o) { const base = newHero(o.who, h.id, h.bot, o); for (const k of KEPT) base[k] = structuredClone(o[k] ?? base[k]); Object.assign(h, base, { haul: structuredClone(o.haul || newHaul()), offer: null }) }
@@ -68,7 +68,7 @@ export class World {
     use(this); const h = this.hero(id), o = h?.acct.run, fits = q => CIDS.includes(q.who) && q.slots.every(w => !w || WEAPONS[w]);
     if (this.run || !o) return false;
     if (!fits(o) || !o.themes.every(t => THEMES[t])) { this.settle(h); this.changed(h); return false } // from a version with different weapons or places
-    this.run = { n: o.n, themes: o.themes, rid: o.rid, back: true }; this.restore(h, o);
+    this.run = { n: o.n, bad: !!o.bad, themes: o.themes, rid: o.rid, back: true }; this.restore(h, o);
     if (o.helper && fits(o.helper)) { const b = newHero(o.helper.who, HELPER, true); this.restore(b, o.helper); this.heroes.push(b) }
     enter(o.n); return true;
   }
@@ -79,7 +79,7 @@ export class World {
   /* this player's run is over: win, lost or left */
   finish(id, result) {
     const h = this.hero(id); if (!h || !this.run) return null; const n = this.run.n;
-    const got = { ...cashIn(h.acct, { gold: h.gold, haul: h.haul, n }, result === 'win'), earned: h.earned, kills: h.kills, level: n, who: h.who, seconds: Math.round(h.secs) };
+    const got = { ...cashIn(h.acct, { gold: h.gold, haul: h.haul, n, bad: this.run.bad }, result === 'win'), earned: h.earned, kills: h.kills, level: n, who: h.who, bad: !!this.run.bad, seconds: Math.round(h.secs) };
     this.changed(h); this.on.ended?.(id, got, result); return got;
   }
   nearTable(id) { use(this); const h = this.hero(id), t = L.things.find(q => q.kind === 'table'); return !!h && !!t && dist(h, t) < 70 }
@@ -150,7 +150,7 @@ export class World {
   slow() { // only sent when it changes
     const l = this.L;
     return {
-      lv: { no: this.levelNo, kind: l.kind, n: l.n, th: l.tid, seed: l.seed },
+      lv: { no: this.levelNo, kind: l.kind, n: l.n, th: l.tid, seed: l.seed, bad: this.run?.bad ? 1 : 0 },
       things: l.things.map(t => [t.tid, t.kind, r1(t.x), r1(t.y), t.off ? 1 : 0, t.who || 0]),
       rs: l.rooms.map(q => q.state + (q.seen ? 4 : 0)), gone: l.broken,
       mines: this.mines.map(m => [m.id, r1(m.x), r1(m.y)]), circles: this.circles.map(z => [z.id, r1(z.x), r1(z.y), z.R, Math.round(z.end ??= this.tick + z.t * TICK)]),
@@ -164,8 +164,10 @@ export class World {
     return out.length || gone.length ? [out, gone] : null;
   }
   own(id) {
-    const h = this.hero(id), o = {}; for (const k of OWN) { const v = h[k]; o[k] = typeof v === 'number' ? Math.round(v * 1e4) / 1e4 : v }
-    if (h.offer) o.pick = Math.ceil(this.picking); return o;
+    const h = this.hero(id), o = {}, l0 = this.L; for (const k of OWN) { const v = h[k]; o[k] = typeof v === 'number' ? Math.round(v * 1e4) / 1e4 : v }
+    if (h.offer) o.pick = Math.ceil(this.picking);
+    if (this.goNext && this.run && l0.kind === 'dungeon') o.go = [l0.n + 1, this.run.themes[Math.floor((l0.n + 1) / 5)]]; // on the way to the next level
+    return o;
   }
   newsFor(id) { const l = []; for (const e of this.ev) if (e.a !== id && (!e.to || e.to === id)) l.push(e.e); return l }
 }

@@ -120,10 +120,10 @@ function lock(q,h){
 function spawnWave(q){
   W.src={x:q.px,y:q.py};
   if(q.type==='boss'){q.woke=true;puff(q.px,q.py,40,['#fff6c8',L.theme.fire[0]],140);addBoss(L.theme.boss,q.px,q.py);return}
-  const el=q.type==='elite',n=Math.min(el?12:18,Math.round((el?2:3)+L.n*(el?.16:.27)+rnd(0,2.2)+2*(W.heroes.length-1))),pool=L.theme.mobs,kinds=[];
+  const el=q.type==='elite',n=Math.min(el?12:18,Math.round((el?2:3)+L.n*(el?.16:.27)+rnd(0,2.2)+2*(W.heroes.length-1)+(W.run?.bad?2:0))),pool=L.theme.mobs,kinds=[];
   const fav=pick(pool),cap={snapjaw:2,cannon:2,acolyte:1,golem:3,toadstool:3,yeti:3,spinner:3},count={}; /* never too many of the ones that stand still or fill the room */
   for(let i=0;i<n;i++){let k=L.n===0&&q.wave===0&&i<3?pool[0]:roll()<.35?fav:pick(pool);count[k]=(count[k]||0)+1;if(count[k]>(cap[k]||99)+Math.floor(L.n/6))k=pool[0];kinds.push(k)}
-  let elites=el?2+Math.floor(L.n/4)+(W.heroes.length>2?1:0):kinds.reduce(s=>s+(roll()<Math.min(.24,.015+.015*L.n)?1:0),0); /* more and more elites the deeper you go */
+  let elites=el?2+Math.floor(L.n/4)+(W.heroes.length>2?1:0):kinds.reduce(s=>s+(roll()<Math.min(.24,.015+.015*L.n)+(W.run?.bad?.1:0)?1:0),0); /* more and more elites the deeper you go */
   const lead=W.heroes.find(h=>h.state==='ok'&&roomAt(h.x,h.y)===q)||W.heroes[0],reach=flowTo(lead.x,lead.y);
   for(const kind of kinds){let x,y,k=0;do{x=rnd((q.x0+1)*T,q.x1*T);y=rnd((q.y0+1)*T,q.y1*T)}while(k++<90&&(blocked(x,y,8,6)||reach[Math.floor(y/T)*L.MW+Math.floor(x/T)]<0||W.heroes.some(h=>Math.hypot(x-h.x,y-h.y)<72)));if(k<90)spawn('marks',{x,y,kind,el:elites-->0?ri(1,3):0,t:.8+roll()*.35})}
   q.wave++;if(q.waves>1)say('Wave '+q.wave+' of '+q.waves,1.3)}
@@ -147,7 +147,7 @@ export function nextLevel(){
   if(L.n%5===4)for(const h of W.heroes)h.second=true;
   if(L.n>=14){W.over='win';return}W.goNext=true;
   if(BUFFLEVELS.includes(L.n)){W.picking=25;for(const h of W.heroes){h.offer=offerFor(h);if(h.bot||h.away)takeBuff(h,0)}}else go()}
-const go=()=>{later(.35,()=>enter(L.n+1));show('fade')};
+const go=()=>{later(.5,()=>enter(L.n+1))};
 /* ---------- buffs: everyone picks one of three before the next level starts ---------- */
 export function offerFor(h){const l=BIDS.filter(b=>!has(h,b)&&(b!=='friends'||h.who==='engineer'||W.heroes.some(q=>q.bot))&&!(h.bot&&(b==='rich'||b==='bargain')));return shuffle(l).slice(0,3)}
 export function takeBuff(h,i){const b=h.offer?.[i];if(!b)return;h.offer=null;W.src=h;giveBuff(h,b);sfx('clear');puff(h.x,h.y-8,20,['#f0c750','#f4f4f0','#8fe0f8'],90)}
@@ -161,8 +161,8 @@ export function outfit(h){
   const o=newHero(h.who,h.id,h.bot,h.bot?{lv:h.lv}:kitOf(h.acct,h.who));Object.assign(o,{name:h.name,god:h.god});
   if(h.bot)o.slots[1]=pick(['shortbow','pistol','knives','sparkwand'].filter(q=>q!==o.slots[0]));else{o.slots[1]=h.acct?.carry||null;if(h.acct)h.acct.carry=null}
   Object.assign(h,o,{earned:0,kills:0,gold:0,haul:newHaul(),offer:null,secs:0})}
-export function startRun(){
-  W.run={n:0,themes:FLOORS.map(pick),rid:Math.floor(Math.random()*2**50)};for(const h of W.heroes)outfit(h);W.trade=[];enter(0)}
+export function startRun(bad=false){
+  W.run={n:0,bad,themes:FLOORS.map(pick),rid:Math.floor(Math.random()*2**50)};for(const h of W.heroes)outfit(h);W.trade=[];enter(0)}
 export function toCamp(){
   W.heroes=W.heroes.filter(h=>!h.bot);wipe();W.over=null;W.run=null;W.picking=0;W.levelNo=(W.levelNo||0)+1;makeLobby();
   W.heroes.forEach((h,i)=>{if(h.acct)dress(h);Object.assign(h,{gold:0,offer:null},spotFor(i,L.start))})}

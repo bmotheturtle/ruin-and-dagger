@@ -67,7 +67,7 @@ export class Rooms {
       case 'go': // off on a run, from the teleporting table
         if (m.helper != null && !CIDS.includes(m.helper)) return false;
         if (!p || room.paused || room.world.run || !room.world.nearTable(p.id)) return;
-        if (room.world.start(m.helper)) for (const q of room.players.values()) q.saved = false;
+        if (room.world.start(m.helper, m.bad)) for (const q of room.players.values()) q.saved = false;
         return;
       case 'camp': if (p && room.world.run && (room.result || room.solo)) this.toCamp(room); return;
       case 'try': if (typeof m.w !== 'string') return false; if (p) room.world.tryWeapon(p.id, m.w); return;

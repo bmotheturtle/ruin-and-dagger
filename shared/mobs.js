@@ -51,9 +51,11 @@ export const MOBS={
 export const KINDS=Object.keys(MOBS);
 /* elites: 1 fierce (faster, shoots more), 2 armoured (its armour must break first), 3 volatile (bursts when beaten) */
 export const ELITE=['','Fierce','Armoured','Volatile'];
+/* Badass mode, chosen before a run: tougher and faster enemies, more elites, bosses furious from the start. In return, better loot and double cash */
+export const bad=()=>!!W.run?.bad;
 export const toughness=n=>1+.19*n+.009*n*n;
 export function addMob(kind,x,y,o={}){
-  const M=MOBS[kind],el=o.el||0,hp=Math.round(M.hp*toughness(L.n)*(1+.25*(W.heroes.length-1))*(el?2.3:1));
+  const M=MOBS[kind],el=o.el||0,hp=Math.round(M.hp*toughness(L.n)*(1+.25*(W.heroes.length-1))*(el?2.3:1)*(bad()?1.35:1));
   const m={id:W.nid++,past:[],at:0,kind,M,x,y,el:0,arm:0,hp,max:hp,rad:M.rad,mid:M.mid,z:0,t:rnd(.3,.9),load:rnd(.8,2),a:rnd(0,TAU),fl:0,kx:0,ky:0,side:0,sideT:0,hop:false,act:0,face:1,step:0,burn:0,poison:0,slow:0,stun:0,...o};
   if(el===2)m.arm=m.armMax=Math.round(hp*.6);W.mobs.push(m);return m}
 export function addDummy(x,y,moving){const m=addMob('dummy',x,y);Object.assign(m,{hp:1e6,max:1e6,home:x,moving,log:[],dps:0});return m}
@@ -92,7 +94,7 @@ function killMob(m,src){
 }
 /* the nearest standing hero or turret that can be seen */
 export function prey(m){let b=null,q=1e9;for(const h of W.heroes)if(h.state==='ok'&&!(h.veil>0)){const d=dist(h,m);if(d<q){q=d;b=h}}for(const t of W.turrets){const d=dist(t,m)*1.15;if(d<q){q=d;b=t}}return b}
-const slowAir=()=>(W.heroes.some(h=>has(h,'calm'))?.8:1)*(1+Math.min(.3,L.n*.022)); /* shots get faster as you go deeper */
+const slowAir=()=>(W.heroes.some(h=>has(h,'calm'))?.8:1)*(1+Math.min(.3,L.n*.022))*(bad()?1.12:1); /* shots get faster as you go deeper */
 const foe=(x,y,a,v,o={})=>{v*=slowAir();return spawn('shots',{foe:true,x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,l:4,d:1,t:0,col:['#e85aa0','#ffd5ea'],look:'foe',...o})};
 const fanOut=(x,y,a,n,sp,v,o)=>{for(let i=0;i<n;i++)foe(x,y,a+(n>1?(i/(n-1)-.5)*sp:0),v,o)};
 const ringOut=(x,y,n,v,off=0,o)=>{for(let i=0;i<n;i++)foe(x,y,off+i/n*TAU,v,o)};
@@ -176,7 +178,7 @@ export function updateMob(m,dt){
   if(m.boss){bossStep(m,dt*(m.slow>0?.85:1));return}
   const q=prey(m),dts=dt*sp;m.t-=dts;m.load-=dts;m.sideT-=dt;if(m.sideT<=0)m.side=0;
   if(q){
-    const dx=q.x-m.x,dy=q.y-m.y,d=Math.hypot(dx,dy)||1,A=Math.atan2(dy,dx),rage=(1+Math.min(.95,L.n*.07))*(m.el===1?1.3:1);if(Math.abs(dx)>3&&!(M.ai==='charge'&&m.hop))m.face=dx>0?1:-1;
+    const dx=q.x-m.x,dy=q.y-m.y,d=Math.hypot(dx,dy)||1,A=Math.atan2(dy,dx),rage=(1+Math.min(.95,L.n*.07))*(m.el===1?1.3:1)*(bad()?1.2:1);if(Math.abs(dx)>3&&!(M.ai==='charge'&&m.hop))m.face=dx>0?1:-1;
     m.look=(m.look??A)+clamp(angDiff(A,m.look??A),-2.6*dt,2.6*dt); /* shelled ones turn slowly, so you can get behind them */
     AI[M.ai](m,M,{q,d,A,sp,dts,rage,hit:m.bump,go(a,v){vx+=Math.cos(a)*v*sp;vy+=Math.sin(a)*v*sp}});if(m.dead)return;
     if(d<m.rad+5&&Math.abs(dy)<9&&M.ai!=='bomb'&&M.ai!=='drift'&&!m.safe){if(q.C)hurt(q,strong(m),A,true);else if(!(m.bite>W.time)){m.bite=W.time+.6;q.hp-=2;q.fl=.1}}
@@ -197,8 +199,8 @@ export const BOSS={
 };
 const BOSSHP=[380,1350,3600];
 export function addBoss(id,x,y){
-  const B=BOSS[id],f=Math.floor(L.n/5),hp=Math.round(BOSSHP[f]*(1+.7*(W.heroes.length-1)));
-  const m={id:W.nid++,past:[],at:0,el:0,arm:0,kind:id,M:{fly:B.fly,col:B.col},B,boss:true,x,y,hp,max:hp,rad:B.rad,mid:B.mid,z:0,t:0,fl:0,kx:0,ky:0,burn:0,poison:0,slow:0,stun:0,face:1,step:0,wait:1.6,gen:null,last:-1,room:roomAt(x,y),rage:false,vx:0,vy:0};W.mobs.push(m);W.boss=m;sfx('roar');jolt(4);say(B.n,2.6);return m}
+  const B=BOSS[id],f=Math.floor(L.n/5),hp=Math.round(BOSSHP[f]*(1+.7*(W.heroes.length-1))*(bad()?1.3:1));
+  const m={id:W.nid++,past:[],at:0,el:0,arm:0,kind:id,M:{fly:B.fly,col:B.col},B,boss:true,x,y,hp,max:hp,rad:B.rad,mid:B.mid,z:0,t:0,fl:0,kx:0,ky:0,burn:0,poison:0,slow:0,stun:0,face:1,step:0,wait:1.6,gen:null,last:-1,room:roomAt(x,y),rage:bad(),vx:0,vy:0};W.mobs.push(m);W.boss=m;sfx('roar');jolt(4);say(B.n,2.6);return m}
 export const aimOf=m=>{const q=prey(m);return q?Math.atan2(q.y-m.y,q.x-m.x):rnd(0,TAU)};
 const inRoom=(m,x,y,pad=1)=>{const q=m.room;return[clamp(x,(q.x0+pad)*T,(q.x1+1-pad)*T),clamp(y,(q.y0+pad)*T,(q.y1+1-pad)*T)]};
 const someSpot=m=>{const q=m.room;return[rnd((q.x0+1)*T,q.x1*T),rnd((q.y0+1)*T,q.y1*T)]};

@@ -17,7 +17,7 @@ function rollRarity(n,luck=0){
   const q=n+luck*9,w=[['common',Math.max(3,62-6.5*q)],['uncommon',Math.max(10,29-.9*q)],['rare',9+1.7*q],['epic',2+1.5*q],['mythic',Math.max(0,.75*(q-2))],['legendary',Math.max(.1,.45*(q-4))]];
   let t=roll()*w.reduce((s,k)=>s+k[1],0);for(const[k,v]of w)if((t-=v)<=0)return k;return'common'}
 /* least: never worse than this rarity */
-export const rollWeapon=(n,luck,not=[],least='common')=>{let q=rollRarity(n,luck);if(RANKS.indexOf(q)<RANKS.indexOf(least))q=least;const l=WIDS.filter(i=>WEAPONS[i].rar===q&&!WEAPONS[i].nodrop&&!not.includes(i));return pick(l)};
+export const rollWeapon=(n,luck,not=[],least='common')=>{let q=rollRarity(n,luck+(W.run?.bad?.35:0));if(RANKS.indexOf(q)<RANKS.indexOf(least))q=least;const l=WIDS.filter(i=>WEAPONS[i].rar===q&&!WEAPONS[i].nodrop&&!not.includes(i));return pick(l)};
 
 /* ---------- attacking ---------- */
 export function pivot(h,ang,gun){const side=(gun?8:9)*Math.max(0,-Math.sin(ang));return{x:Math.round(h.x)+(h.flip?(gun?-1:1)-side:(gun?0:-2)+side),y:Math.round(h.y)-7}}

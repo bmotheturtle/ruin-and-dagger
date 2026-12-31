@@ -8,13 +8,13 @@ import { DatabaseSync } from 'node:sqlite';
 import WebSocket from 'ws';
 import { World } from '../server/world.js';
 import { B, packInput, readInput } from '../shared/input.js';
-import { TICK, dist, newState, use } from '../shared/state.js';
-import { CHARS, CIDS, hurt, newHero, updateHero } from '../shared/heroes.js';
+import { DT, TAU, TICK, dist, newState, use } from '../shared/state.js';
+import { CHARS, CIDS, flowTo, hurt, newHero, updateHero } from '../shared/heroes.js';
 import { WEAPONS, WIDS, rollWeapon } from '../shared/weapons.js';
 import { BUFFLEVELS, BUFFS, buy, cashFor, giveBuff, newAccount, readAccount } from '../shared/meta.js';
 import { addMob, hitMob } from '../shared/mobs.js';
 import { addChest, makeLevel, makeLobby, useThing } from '../shared/world.js';
-import { enter, nextLevel } from '../shared/step.js';
+import { enter, nextLevel, stepThings } from '../shared/step.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'ruin-')), port = 20000 + Math.floor(Math.random() * 20000), base = `http://127.0.0.1:${port}`;
 let proc;
@@ -249,4 +249,23 @@ test('the table and weapon rack only work where they should', async () => {
   a.say({ t: 'go', helper: 'priest' }); await a.until(m => m.lv?.kind === 'dungeon'); await a.until(m => m.t === 's' && m.p.length === 2);
   a.say({ t: 'try', w: 'raillance' }); await new Promise(r => setTimeout(r, 120)); assert.ok(!a.log.some(m => m.me?.slots.includes('raillance')), 'no free weapons in a run');
   a.say({ t: 'go', helper: 'dragon' }); assert.equal(await a.shut, 1008);
+});
+test('badass mode: tougher enemies, furious bosses, double cash, and it is remembered in the saved run', () => {
+  let a; const w = new World({ keep: (_, o) => { a = structuredClone(o) } }), n = new World(); w.add(1, 'P', acct('rogue')); n.add(1, 'P', acct('rogue')); n.start(null); w.start(null, true);
+  const hp = v => { use(v); enter(4); const q = v.L.rooms.find(q => q.type === 'boss'), h = v.heroes[0]; h.god = true; Object.assign(h, { x: q.px, y: q.py + 60 }); assert.ok(until(v, () => v.boss)); return v.boss };
+  const x = hp(n), y = hp(w); assert.ok(y.max > x.max); assert.equal(x.rage, false); assert.equal(y.rage, true); assert.equal(w.slow().lv.bad, 1); assert.equal(n.slow().lv.bad, 0);
+  const v = new World(); v.add(1, 'P', a); assert.ok(v.resume(1)); assert.equal(v.run.bad, true); v.heroes[0].gold = 50; assert.equal(v.finish(1, 'lost').cash, 2 * cashFor(50, 4, false));
+});
+test('shockwaves can be walked through at their openings, and nowhere else', () => {
+  const w = run(world('rogue'), 4), h = w.heroes[0], o = open(w); use(w); let safe = 0, hit = 0;
+  for (let i = 0; i < 72; i++) { const a = i / 72 * TAU; Object.assign(h, o, { hp: 5, sh: 0, inv: 0, dash: 0, kx: 0, ky: 0 }); w.waves = [{ x: h.x - Math.cos(a) * 60, y: h.y - Math.sin(a) * 48, R: 60, v: 0, max: 99, w: 6, g: 0 }]; stepThings(DT); if (h.hp === 5) safe++; else hit++ }
+  assert.ok(safe >= 36 && safe <= 48, safe + ' of 72 directions are safe'); assert.ok(hit >= 24);
+  Object.assign(h, { hp: 5, inv: 0 }); w.waves = [{ x: h.x - 20, y: h.y, R: 20, v: 100, max: 99, w: 6, g: Math.PI / 4, wait: .5 }]; stepThings(DT); assert.equal(h.hp, 5, 'harmless while it winds up'); assert.equal(w.waves[0].R, 20);
+});
+test('between levels every player is told where the party is going', () => {
+  const w = run(world('rogue'), 1), h = w.heroes[0]; use(w); assert.equal(w.own(1).go, undefined); nextLevel(); assert.deepEqual(w.own(1).go, [2, w.run.themes[0]]); assert.ok(until(w, () => w.L.n === 2, 2)); assert.equal(w.own(1).go, undefined);
+});
+test('camp: every room can be reached and nothing useful stands inside furniture', () => {
+  const w = world('rogue'); use(w); const d = flowTo(w.L.start.x, w.L.start.y); for (const t of [...w.L.things, ...w.items]) { let ok = false; for (const [a, b] of [[0, 0], [0, 16], [0, -16], [16, 0], [-16, 0], [0, 22]]) if (d[Math.floor((t.y + b) / 16) * w.L.MW + Math.floor((t.x + a) / 16)] >= 0) ok = true; assert.ok(ok, t.kind || t.id) }
+  for (const q of w.L.rooms) assert.ok(d[Math.floor(q.cy) * w.L.MW + Math.floor(q.cx)] >= 0, q.n);
 });

@@ -101,6 +101,7 @@ export const PARTART={
 };
 const potion=(a,b)=>sprite(["...kkk...","...kbk...","..kkkkk..","...kwk...","..kwaak..",".kwaaaak.","kwaaaaaak","kaaaaaaAk","kaaaaaAAk",".kAAAAAk.","..kkkkk.."],{a,A:b});
 export const HPOT=potion('#d8404a','#8f2434'),EPOT=potion('#4aa0f0','#2a5a9c');
+export const SKULL=sprite(["..kkkkk..",".k66666k.","k6666666k","k6kk6kk6k","k6kr6kr6k","k6666666k",".kk6k6kk.","..k6k6k..","..kkkkk.."],{...INKS,k:INK});
 export const BADGE=sprite(["..k..",".kyk.","kyyyk","kkykk",".kyk.",".kkk."]);
 export const ABICON={
   leaf:sprite(["....kk.....","...kgGk.kk.",".kkkGGkkGgk","kgGkkkkGGk.","kGGk.k.kkk.",".kkk.kkkGk.",".kGGkkkkGgk","kgGkkGGk.kk","kkk.kGgk...",".....kk...."],{...INKS,k:INK}),

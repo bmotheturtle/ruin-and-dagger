@@ -3,7 +3,7 @@
 import { WEAPONS } from './arsenal.js';
 
 /* ---------- turning coins into cash. cleared: how many levels were finished ---------- */
-export const cashFor = (coins, cleared, win) => Math.round(coins * Math.min(.4, .15 + .02 * cleared)) + cleared * 4 + Math.floor(cleared / 5) * 15 + (win ? 75 : 0);
+export const cashFor = (coins, cleared, win, bad = false) => (Math.round(coins * Math.min(.4, .15 + .02 * cleared)) + cleared * 4 + Math.floor(cleared / 5) * 15 + (win ? 75 : 0)) * (bad ? 2 : 1);
 
 /* ---------- characters ---------- */
 export const CHARPRICE = { rogue: 0, assassin: 150, engineer: 250, priest: 350, wizard: 450 };
@@ -44,13 +44,13 @@ export function readAccount(json, old = {}) {
 }
 /* a run ends: coins become cash, and the parts and weapons found are added to the account */
 export function cashIn(a, run, win) {
-  const cleared = win ? 15 : run.n, cash = cashFor(run.gold, cleared, win), learned = []; a.cash += cash; a.run = null;
+  const cleared = win ? 15 : run.n, cash = cashFor(run.gold, cleared, win, !!run.bad), learned = []; a.cash += cash; a.run = null;
   for (const p in run.haul.parts) if (PARTS[p]) a.parts[p] += run.haul.parts[p];
   for (const id in run.haul.found) if (WEAPONS[id]) { const was = a.found[id] || 0, now = a.found[id] = was + run.haul.found[id], need = NEED[WEAPONS[id].rar]; if (was < need && now >= need) learned.push(id) }
   return { cash, coins: run.gold, parts: { ...run.haul.parts }, learned };
 }
 /* what the player's own browser is told about their account */
-export const viewAccount = a => ({ ...a, run: a.run && { n: a.run.n, who: a.run.who, party: !!a.run.party, cash: cashFor(a.run.gold, a.run.n, false) } });
+export const viewAccount = a => ({ ...a, run: a.run && { n: a.run.n, who: a.run.who, party: !!a.run.party, bad: !!a.run.bad, cash: cashFor(a.run.gold, a.run.n, false, !!a.run.bad) } });
 /* buying things in camp. Returns a sentence if it can't be done, otherwise changes the account */
 export function buy(a, m) {
   const who = m.who, has = a.chars.includes(who), pay = n => { if (a.cash < n) return 'Not enough cash.'; a.cash -= n; return null };
