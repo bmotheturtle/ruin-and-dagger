@@ -6,6 +6,7 @@ import { G, INK, P, SAFE, SET, VH, VW, begin, c, cam, disc, label, look, mk, pic
 import { aimOf } from '/shared/mobs.js';
 import { CAMP, FL, LQ, T, WL, cell, fights, stageName, thash } from '/shared/world.js';
 import { LEAF } from '/fx.js';
+import { drawDeco, drawFurn, paintHome } from '/home.js';
 import { BH, BW, TURRETBASE, bossPic, ring, turretGun } from '/bossart.js';
 import { CHARPRICE, has } from '/shared/meta.js';
 import { abOf, abWait, freeEnergy, nearItem, priceFor } from '/shared/heroes.js';
@@ -126,11 +127,9 @@ export function paintGround(){
         else{r(x,y+15,16,1,t.cd);r(x+5,y+5,6,6,t.cd);r(x+6,y+6,4,4,t.c)}
         if(q<(L.tid==='lobby'?0:35)){r(x+3,y,5,3,t.g1);r(x+4,y+3,2,4,t.g1);r(x+4,y+1,1,3,t.g2)}
       }}
-    if(L.kind==='lobby'){rug(CAMP-72,14*T-4,144,56,'#7a3b4a','#c98a5a','#4f2430');rug(CAMP-12,10.5*T,24,40,'#7a3b4a','#c98a5a','#4f2430');rug(60*T,14*T,8*T,40,'#2f5f6a','#8fc0b0','#1f3f48');rug(31*T,34*T-6,15*T,28,'#4a3a7a','#c0a8f0','#2f2450');rug(60*T,32*T,8*T,36,'#6a4a2a','#dba566','#42301c');
-      for(const x of[8,12.5,17]){ringPx(x*T,12.6*T,13,'#d8404a');ringPx(x*T,12.6*T,9,'#f4f4f0');ringPx(x*T,12.6*T,5,'#d8404a')}}
+    if(L.kind==='lobby')paintHome();
   })}
 
-function rug(x,y,w,h,a,b,d){r(x,y,w,h,d);r(x+2,y+2,w-4,h-4,a);r(x+4,y+4,w-8,1,b);r(x+4,y+h-5,w-8,1,b);r(x+4,y+4,1,h-8,b);r(x+w-5,y+4,1,h-8,b);for(let i=x+10;i<x+w-10;i+=12){r(i,y+Math.floor(h/2)-1,3,3,b);r(i+1,y+Math.floor(h/2)-2,1,5,b)}}
 /* ---------- drawing scenery ---------- */
 function drawFire(p){const f=L.theme.fire,x=p.x-1,y=p.y-14,k=Math.floor(W.time*8+p.x)%3;
   for(const R of[27,17]){c.globalAlpha=.09;disc(x+7,y+5,R+k%2,'rgb('+L.theme.glow+')')}c.globalAlpha=1;
@@ -143,9 +142,7 @@ function drawProp(p){
   else if(p.kind==='pillar'){shade(x+9,b,20);pic(pillar(L.theme),x,b-32)}
   else if(p.kind==='chunk'){shade(x+17,b,38,4);const s=p.fl>0?rnd(-1,1):0;pic((p.chunk==='gold'?GOLDCHUNK:ENCHUNK)[p.fl>0?1:0][0],x-3+s,b-33);const k=Math.floor(W.time*3)%5;if(k<3){r(x+6+k*9,b-24+k*3,1,3,'#fff');r(x+5+k*9,b-23+k*3,3,1,'#fff')}}
   else if(p.kind==='counter'){shade(x+30,b,62);r(x-1,y-8,62,p.h+8,INK);r(x,y-7,60,6,'#a87448');r(x,y-7,60,1,'#d0a070');r(x,y,60,p.h-1,'#6a452e');for(let i=0;i<6;i++)r(x+4+i*10,y+1,1,p.h-3,'#4a3020');pic(HPOT,x+6,y-16);pic(EPOT,x+16,y-16);pic(COIN,x+46,y-13)}
-  else if(p.kind==='forge'){shade(x+26,b+1,56,4); /* furnace, bench and anvil */
-    r(x-1,y-24,20,p.h+24,INK);r(x,y-23,18,p.h+22,'#6b6470');r(x,y-23,18,2,'#948c9a');r(x+4,y-32,10,9,INK);r(x+5,y-31,8,9,'#57505c');r(x+3,y-10,12,12,INK);const k=Math.floor(W.time*8)%3;r(x+4,y-9,10,10,'#c83a20');r(x+5,y-6,8,7,'#ff8a28');r(x+6+k,y-3,4,4,'#ffd850');c.globalAlpha=.12;disc(x+9,y-4,18,'#ff9a3a');c.globalAlpha=1;
-    r(x+20,y-6,34,p.h+6,INK);r(x+21,y-5,32,5,'#a87448');r(x+21,y-5,32,1,'#dba566');r(x+22,y+1,4,p.h-2,'#6a452e');r(x+48,y+1,4,p.h-2,'#6a452e');pic(ANVIL,x+33,y-20);r(x+23,y-9,7,3,INK);r(x+24,y-9,5,2,'#949aac')}
+  else if(p.kind==='furn')drawFurn(p);
   else if(p.kind==='table'){const m=x+p.w/2;shade(m,b+1,46,4);disc(m,y+4,1,INK);for(let j=-9;j<=9;j++){const h=Math.floor(Math.sqrt(1-(j/9.5)**2)*24);r(m-h-1,y+j,h*2+2,1,INK);if(Math.abs(j)<9)r(m-h,y+j,h*2,1,j<-5?'#b89098':'#7c5a5e')}
     r(m-4,y+9,8,9,INK);r(m-3,y+9,6,8,'#6a452e');r(m-11,y+15,22,4,INK);r(m-10,y+15,20,3,'#6a452e');
     c.globalAlpha=.3+.12*Math.sin(W.time*3);disc(m,y-1,13,'#8fe0f8');c.globalAlpha=1;ringPx(m,y,17,'#8fe0f8',4,Math.floor(W.time*16),.42);ringPx(m,y,11,'#ffffff',3,Math.floor(-W.time*12),.42);
@@ -161,7 +158,6 @@ function drawThing(t){
   else if(t.kind==='rack'){shade(t.x,t.y,44);r(t.x-23,t.y-20,46,20,INK);r(t.x-22,t.y-19,44,3,'#8a5a3a');r(t.x-22,t.y-5,44,4,'#6a452e');r(t.x-22,t.y-16,44,11,'#3a2b30');['sword','axe','shortbow','pistol'].forEach((id,i)=>{const k=icon(id);pic(k,t.x-17+i*11-k.width/2+2,t.y-11-k.height/2)})}
   else if(t.kind==='hero'){const x=t.x,y=t.y-4;r(x-12,y-1,24,8,INK);r(x-11,y,22,6,'#94727a');r(x-11,y,22,2,'#b89098');if(G.me&&G.me.who===t.who){c.globalAlpha=.25+.1*Math.sin(W.time*4);disc(x,y-10,16,'#f0c750');c.globalAlpha=1}{const own=G.acct?.chars.includes(t.who);c.globalAlpha=own?1:.55;pic(frames(t.who,G.acct?.skin[t.who]||0).idle[Math.floor(W.time*2.2+x)%2][0][0],x-13,y-31);c.globalAlpha=1;if(!own&&G.acct){const n=CHARPRICE[t.who],w=textW(n);pic(CASH,x-(w+13)/2,y+8);text(n,x-(w+13)/2+13,y+8,G.acct.cash>=n?'#a8f0a0':'#ff9aa5',1)}}}
   else if(t.kind==='plate'){const x=t.x,y=t.y,on=t.off,k=on?'#7cff9a':'#8fe0f8';r(x-11,y-6,22,13,INK);r(x-10,y-5+(on?1:0),20,10,'#7c7f94');r(x-10,y-5+(on?1:0),20,1,'#b8bccc');r(x-7,y-3+(on?1:0),14,6,INK);r(x-6,y-2+(on?1:0),12,4,k);c.globalAlpha=.14+.06*Math.sin(W.time*5);disc(x,y,13,k);c.globalAlpha=1}
-  else if(t.kind==='forge'){for(let i=0;i<3;i++){const u=(W.time*.8+i/3)%1;r(t.x-14+i*5+Math.sin(u*9)*3,t.y-38-u*22,2,2,'#8a8494')}}
 }
 /* ---------- drawing the world ---------- */
 function drawShot(s){
@@ -225,6 +221,7 @@ function drawWorld(){
   const D=[];const add=(y,f)=>D.push([y,f]);
   for(const p of L.props)if(vis(p.x,p.y,60))add(p.kind==='counter'?p.y+p.h:p.y+p.h,()=>drawProp(p));
   if(L.keeper){const k=L.keeper;add(k.y,()=>{shade(k.x,k.y,14);pic(frames('keeper').idle[Math.floor(W.time*2)%2][0][(G.me?.x||0)<k.x-10?1:0],k.x-13,k.y-31)})}
+  for(const d of L.deco||[])if(vis(d.x,d.y))add(d.y,()=>drawDeco(d));
   for(const g of L.gates)add(g.h?(g.y+1)*T-2:(g.y+1.4)*T,()=>drawGate(g));
   for(const t of L.things)if(vis(t.x,t.y))add(t.kind==='portal'?t.y-14:t.y,()=>drawThing(t));
   for(const i of W.items)if(vis(i.x,i.y))add(i.y,()=>sub(i.x,i.y,()=>drawItem(i)));

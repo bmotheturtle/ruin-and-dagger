@@ -169,22 +169,39 @@ export function dress(h){
 
 /* ---------- lobby ---------- */
 export const CAMP=38.5*T; /* the middle of the camp hall */
+/* solid furniture: how much floor each piece takes up (width, depth) */
+const FURN={hearth:[56,12],chair:[18,9],chair2:[18,9],books:[34,9],potions:[34,9],plant:[10,7],table:[26,9],sofa:[44,10],sacks:[24,9],hay:[28,10],arrows:[11,7],candles:[8,6],furnace:[52,14],anvil:[18,9],bench:[54,11],grind:[18,8],quench:[18,10],coal:[26,8],ingots:[26,8],parts:[38,9]};
+const LOWF=new Set(['chair','chair2','plant','table','sofa','sacks','hay','arrows','candles','anvil','bench','grind','quench','coal','ingots']); /* shots fly over these */
 export function makeLobby(){
   blankLevel(76,44,'lobby','lobby',0,1);
-  carve(26,8,50,22);carve(4,9,20,21);carve(56,10,71,20);carve(29,29,47,37);
-  carve(21,14,25,16);carve(51,14,55,16);carve(37,23,39,28);carve(56,28,71,37);carve(48,32,55,34);walls();
-  L.rooms=[{type:'hall',x0:26,y0:8,x1:50,y1:22,n:'Camp'},{type:'train',x0:4,y0:9,x1:20,y1:21,n:'Training room'},{type:'trade',x0:56,y0:10,x1:71,y1:20,n:'Trading grounds'},{type:'heroes',x0:29,y0:29,x1:47,y1:37,n:'Hall of heroes'},{type:'forge',x0:56,y0:28,x1:71,y1:37,n:'Workshop'}].map(q=>({...q,cx:(q.x0+q.x1)/2,cy:(q.y0+q.y1)/2,state:2,seen:true}));
-  for(const[x,y]of[[27,8],[49,8],[27,21],[49,21],[57,10],[70,10],[4,9],[20,9],[30,29],[46,29],[57,28],[70,28]])place('fire',x,y);
-  for(const[x,y]of[[32,21],[44,21],[31,9],[45,9]])place('big',x,y);
-  for(const[x,y]of[[70,19],[71,19],[71,18],[56,20],[4,21],[5,21],[4,20],[71,37],[70,37],[71,36],[56,37]])place('crate',x,y).hp=0; /* camp crates don't break */
-  addProp({kind:'table',x:CAMP-22,y:9.6*T,w:44,h:16,low:true});
-  addProp({kind:'counter',x:64*T-30,y:12*T,w:60,h:10,low:true});L.keeper={x:64*T,y:12*T-2};
-  addThing({kind:'table',x:CAMP,y:9.6*T+22});addThing({kind:'rack',x:12.5*T,y:20*T});addThing({kind:'talk',x:64*T,y:13*T+8});
-  addProp({kind:'forge',x:64*T-26,y:30*T+2,w:52,h:18,low:true});addThing({kind:'forge',x:64*T,y:32*T+4});
-  CIDS.forEach((who,i)=>addThing({kind:'hero',who,x:(32+i*3.25)*T,y:32*T+4}));
+  const R=(type,x0,y0,x1,y1,n)=>({type,x0,y0,x1,y1,n}),rooms=[R('hall',29,9,47,19,'Camp'),R('train',9,9,22,19,'Training room'),R('trade',54,9,67,18,'Trading grounds'),R('heroes',29,25,47,32,'Hall of heroes'),R('forge',53,24,67,33,'Workshop')];
+  L.halls=[R('',23,14,28,16),R('',48,14,53,16),R('',37,20,39,24),R('',48,28,52,30)];
+  for(const q of[...rooms,...L.halls])carve(q.x0,q.y0,q.x1,q.y1);walls();
+  L.rooms=rooms.map(q=>({...q,cx:(q.x0+q.x1)/2,cy:(q.y0+q.y1)/2,state:2,seen:true}));
+  /* x: the middle, y: the foot, both in tiles */
+  const put=(k,x,y)=>{const[w,h]=FURN[k];addProp({kind:'furn',k,x:Math.round(x*T-w/2),y:Math.round(y*T-h),w,h,low:LOWF.has(k)})},fire=(x,y)=>place('fire',x,y);
+  L.deco=[{k:'cat',x:36.1*T,y:13.1*T},{k:'lantern',x:60.5*T,y:15*T},{k:'lantern',x:63*T,y:29.4*T},{k:'lantern',x:44*T,y:16.2*T}].map(d=>({...d,x:Math.round(d.x),y:Math.round(d.y)}));
+  /* camp: a hearth with chairs round it, books, a sofa, and the teleporting table */
+  put('hearth',33,10.5);put('chair',30.6,13.4);put('chair2',35.9,14.9);put('table',30.8,15.6);put('books',45.3,9.9);put('books',43,9.9);put('plant',47.4,10.4);put('plant',29.6,19.8);put('plant',47.4,19.8);put('sofa',44.3,19.5);put('table',44.3,17.6);put('candles',29.5,10.2);
+  addProp({kind:'table',x:CAMP-22,y:9.9*T,w:44,h:16,low:true});addThing({kind:'table',x:CAMP,y:9.9*T+22});
+  /* training room */
+  put('hay',10.2,19.6);put('hay',12.2,19.9);put('arrows',20.6,19.6);put('arrows',21.6,19.9);put('hay',21.6,10.3);put('plant',9.6,10.2);fire(10,9);fire(20,9);addThing({kind:'rack',x:15.8*T,y:18.6*T});
+  /* trading grounds */
+  addProp({kind:'counter',x:61*T-30,y:11*T,w:60,h:10,low:true});L.keeper={x:61*T,y:11*T-2};addThing({kind:'talk',x:61*T,y:12*T+8});
+  put('potions',56.4,9.9);put('potions',65.5,9.9);put('sacks',55.2,18.5);put('sacks',66.6,13);put('plant',67.3,10.4);put('candles',54.6,10.4);place('crate',66,17).hp=0;place('crate',67,17).hp=0;place('crate',67,16).hp=0;place('barrel',54,16).hp=0;
+  /* hall of heroes */
+  fire(29,25);fire(47,25);put('candles',35.3,25.9);put('candles',41.7,25.9);put('plant',29.7,32.8);put('plant',47.3,32.8);put('sofa',38.5,32.8);
+  CIDS.forEach((who,i)=>addThing({kind:'hero',who,x:(32+i*3.25)*T,y:28*T+4}));
+  /* workshop */
+  put('furnace',58.4,25.9);addThing({kind:'forge',x:60.6*T,y:28*T+4});put('anvil',62.2,27);put('bench',65.6,26.6);put('quench',55.2,27.2);put('coal',54.6,24.95);put('parts',66.2,33.7);put('ingots',62.6,33.6);put('grind',54.2,33.4);put('ingots',56.6,33.8);put('sacks',67,29.4);
+  /* what lies on the floor and hangs on the walls: only the picture uses these */
+  L.rugs=[['oval',33.2*T,14.2*T,52,28,[[0,'#4a1f2c'],[2,'#b9655c'],[4,'#702f3a'],[12,'#cda250'],[13,'#702f3a'],[20,'#95434a']]],['',CAMP-22,12.2*T,44,92,'RD'],['',42.3*T,15.4*T,66,46,'BL'],['',57*T,14.6*T,8*T,40,'GN'],['',30.6*T,29.2*T,15.8*T,36,'PU'],['',59.4*T,30*T,70,32,'RD']];
+  L.rings=[8,12.5,17].map(x=>[Math.round((x+3.3)*T),12.6*T+4]);L.soot=[[58.4*T,27*T],[62.2*T,27.2*T]];
+  L.wall=[['window',40.9*T,9*T],['lights',29.2*T,9*T,1],['lights',35.2*T,9*T,1],['painting',36*T,9*T],['shields',12.8*T,9*T],['window',15.8*T,9*T],['shields',18.8*T,9*T],['lights',57.8*T,9*T,3],['window',59*T,9*T],['window',63.2*T,9*T],...CIDS.map((_,i)=>i===2?null:['banner',(32+i*3.25)*T,25*T,[0,5,2,3,1][i]]).filter(Boolean),['tools',65.2*T,24*T],['plan',61.6*T,24*T],['window',55*T,24*T]];
+  L.lights=[[33*T,10*T,120],[CAMP,10.4*T,85],[44*T,14*T,110],[31*T,17*T,70],[10.5*T,9.5*T,105],[20.5*T,9.5*T,105],[15.8*T,17*T,95],[60.5*T,12.4*T,130],[55*T,11*T,70],[66*T,12*T,70],[60.5*T,18*T,70],[29.5*T,25.5*T,90],[47.5*T,25.5*T,90],[CAMP,27*T,100],[58*T,25.5*T,120],[63*T,27*T,110],[60*T,32*T,80],[25.5*T,15*T,40],[50.5*T,15*T,40],[CAMP,22*T,40],[50*T,29*T,40]];
   if(W.server){
     if(!W.trade.length)restock();
-    W.trade.forEach((q,i)=>{if(q)addItem({type:'weapon',id:q.id,price:q.price,cash:true,bank:i,x:[60,62.7,65.4,68.1][i]*T,y:17*T})});
-    for(const x of[8,12.5,17])addDummy(x*T,12.8*T,x===12.5)}
-  L.start={x:CAMP,y:17*T};return L}
+    W.trade.forEach((q,i)=>{if(q)addItem({type:'weapon',id:q.id,price:q.price,cash:true,bank:i,x:[57,59.7,62.4,65][i]*T,y:16.2*T})});
+    for(const x of[8,12.5,17])addDummy((x+3.3)*T,12.8*T,x===12.5)}
+  L.start={x:CAMP,y:16.4*T};return L}
 function restock(){const used=[];W.trade=[0,1,2,3].map(i=>{const id=rollWeapon(3+i,.1*i,used);used.push(id);return{id,price:Math.round(RAR[WEAPONS[id].rar].price*rnd(1.1,1.5))}})}

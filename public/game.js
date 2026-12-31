@@ -117,7 +117,7 @@ function update(dt){
 const ease=(k,dt)=>1-Math.exp(-k*dt);
 const snapCam=()=>{if(!G.me)return;cam.fx=G.me.x;cam.fy=G.me.y-8;cam.lx=cam.ly=0;cam.x=cam.fx;cam.y=cam.fy};
 function camera(dt){
-  if(G.phase==='menu'||!G.me){cam.x=CAMP+Math.sin(W.time*.12)*90;cam.y=14*16+Math.sin(W.time*.17)*22;return}
+  if(G.phase==='menu'||!G.me){cam.x=CAMP+Math.sin(W.time*.12)*46;cam.y=14*16+Math.sin(W.time*.17)*14;return}
   const h=G.me.state==='poof'&&W.heroes.find(q=>q.state==='ok')||G.me;let lx=0,ly=0; /* watch a friend while you are out */
   if(G.me.state==='ok'){if(G.mouse.on&&!G.touch){lx=clamp((G.mouse.x-VW/2)*.16,-26,26);ly=clamp((G.mouse.y-VH/2)*.16,-20,20)}else{lx=Math.cos(G.me.aim)*14;ly=Math.sin(G.me.aim)*14}}
   if(W.boss&&h===G.me){lx+=clamp((W.boss.x-h.x)*.28,-36,36);ly+=clamp((W.boss.y-34-h.y)*.4,-46,34)} /* keep the boss in view */
