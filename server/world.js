@@ -26,6 +26,13 @@ export class World {
     this.saveRun = () => { for (const h of this.heroes) if (!h.bot && h.acct) { h.acct.run = this.photo(h); this.changed(h) } }; // at the start of every level
     use(this); toCamp(); this.ev = [];
   }
+  /* keep coins and parts earned since the level began, so a restart, a dropped connection or quitting never costs money.
+     Whatever was spent this level is given back, because the level starts again without the thing that was bought. */
+  saveMoney(h) {
+    const o = h.acct?.run; if (h.bot || !this.run || this.over || !o || o.rid !== this.run.rid) return;
+    const gold = Math.max(o.gold, h.gold), parts = JSON.stringify(h.haul.parts); if (gold === o.gold && parts === JSON.stringify(o.haul.parts)) return;
+    Object.assign(o, { gold, earned: h.earned, kills: h.kills, secs: h.secs }); o.haul.parts = JSON.parse(parts); this.changed(h);
+  }
   hero(id) { return this.heroes.find(h => h.id === id) }
   add(id, name, acct) {
     use(this);
@@ -115,6 +122,7 @@ export class World {
     const level = this.levelNo; stepTimers(DT); if (level !== this.levelNo) return; // a new level begins on a clean step
     for (const h of [...this.heroes]) updateHero(h, DT, h.bot ? botInput(h, DT, null) : this.next(h));
     if (this.run) {
+      if (this.tick % (TICK * 5) === 0) for (const h of this.heroes) this.saveMoney(h);
       for (const h of this.heroes) h.secs = (h.secs || 0) + DT;
       stepRooms(DT); stepPicking(DT);
       if (this.heroes.length && !this.heroes.some(h => h.state === 'ok' || h.state === 'kneel')) for (const h of this.heroes) if (h.state === 'down') { // nobody left to revive them

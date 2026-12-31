@@ -17,12 +17,15 @@ export const saveSet=()=>{try{localStorage.setItem('ruin-dagger-settings',JSON.s
 export let c=mainCtx,VW=320,VH=180,SC=3;
 export const r=(x,y,w,h,f)=>{c.fillStyle=f;c.fillRect(Math.round(x),Math.round(y),w,h)};
 export const mk=(w,h,fn)=>{const k=document.createElement('canvas');k.width=w;k.height=h;const o=c;c=k.getContext('2d',{willReadFrequently:true});c.imageSmoothingEnabled=false;fn&&fn();c=o;return k};
+/* the part of the picture clear of notches and rounded corners: left, top, width, height */
+export const SAFE={l:0,t:0,w:320,h:180};
 export function size(){
-  const d=window.devicePixelRatio||1,w=Math.max(200,innerWidth)*d,h=Math.max(200,innerHeight)*d,base=[165,195,235][SET.zoom]||195;
+  const box=$('scr').getBoundingClientRect(),d=window.devicePixelRatio||1,w=Math.max(200,box.width||innerWidth)*d,h=Math.max(200,box.height||innerHeight)*d,base=[165,195,235][SET.zoom]||195;
   /* big: screen pixels per art pixel. On very sharp screens the picture is drawn at a half or a third of that and enlarged exactly, which is much faster */
   let big=Math.max(1,Math.round(Math.min(w,h)/base)),k=1;if(w<h&&w/big<176)big=Math.max(1,Math.floor(w/176));
   if(big>=6){k=big>=9?3:2;big=Math.max(k*3,Math.round(big/k)*k);if(w<h&&w/big<176)big-=k}
-  SC=big/k;VW=Math.ceil(w/big);VH=Math.ceil(h/big);cv.width=VW*SC;cv.height=VH*SC;cv.style.width=VW*big/d+'px';cv.style.height=VH*big/d+'px'}
+  SC=big/k;VW=Math.ceil(w/big);VH=Math.ceil(h/big);cv.width=VW*SC;cv.height=VH*SC;cv.style.width=VW*big/d+'px';cv.style.height=VH*big/d+'px';
+  const q=getComputedStyle($('safe')),pad=k=>Math.ceil((parseFloat(q['padding'+k])||0)*d/big),R=pad('Right'),B=Math.ceil(pad('Bottom')*.6);SAFE.l=pad('Left');SAFE.t=pad('Top');SAFE.w=Math.floor(w/big)-SAFE.l-R;SAFE.h=Math.floor(h/big)-SAFE.t-B}
 export const snap=v=>Math.round(v*SC)/SC;
 /* positions are rounded once, relative to the camera, so nothing trembles while the camera glides */
 let offX=0,offY=0;

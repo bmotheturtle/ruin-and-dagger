@@ -122,7 +122,7 @@ let closing = false;
 function stop() {
   if (closing) return; closing = true;
   clearInterval(clock); clearInterval(beat); clearInterval(sweep);
-  /* runs in progress were saved when their level started, so players can continue them after a restart */
+  rooms.close(); // runs were saved when their level started; this adds the coins and parts earned since
   for (const ws of wss.clients) ws.close(1012, 'restarting');
   server.close(); setTimeout(() => { for (const ws of wss.clients) ws.terminate(); server.closeAllConnections(); store.close(); process.exit(0) }, 500);
 }

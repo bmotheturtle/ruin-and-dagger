@@ -1,6 +1,6 @@
 /* Ruin & Dagger in the browser: controls, guessing your own hero's next move, and drawing everyone else between
    two known moments. The server has the final say on everything that matters. */
-import { G, SET, VH, VW, cam, cv, size, wakeSound } from '/draw.js';
+import { G, SAFE, SET, VH, VW, cam, cv, size, wakeSound } from '/draw.js';
 import { WEAPONS, WIDS } from '/shared/weapons.js';
 import { CHARS, CIDS, STATES, findTarget, nearItem, newHero, updateHero } from '/shared/heroes.js';
 import { B, packInput, readInput } from '/shared/input.js';
@@ -126,14 +126,14 @@ function camera(dt){
 const at=e=>{const b=cv.getBoundingClientRect();return[(e.clientX-b.left)/b.width*VW,(e.clientY-b.top)/b.height*VH]};
 const near2=(x,y,p,R)=>Math.hypot(x-p[0],y-p[1])<R;
 cv.addEventListener('pointerdown',e=>{
-  e.preventDefault();wakeSound();cv.focus({preventScroll:true});G.touch=e.pointerType!=='mouse';if(G.phase!=='play'||!G.me)return;const[x,y]=at(e),u=ui();try{cv.setPointerCapture(e.pointerId)}catch{}
-  if(x>VW-26&&y<22)return pause();
+  e.preventDefault();wakeSound();cv.focus({preventScroll:true});G.touch=e.pointerType!=='mouse';if(G.phase!=='play'||!G.me)return;const[x0,y0]=at(e),x=x0-SAFE.l,y=y0-SAFE.t,u=ui();try{cv.setPointerCapture(e.pointerId)}catch{}
+  if(x>SAFE.w-26&&y<22)return pause();
   if(x>u.slots[0]-2&&x<u.slots[0]+53&&y>u.slots[1]-10&&y<u.slots[1]+20)return tap(B.swap);
   if(near2(x,y,u.skill,u.q+3))return tap(B.ab);
   if(near2(x,y,u.act,u.q+4)&&nearItem(G.me))return tap(B.grab);
-  if(!G.touch){G.mouse={x,y,on:true,down:e.button===0};if(e.button===2)tap(B.swap);return}
-  if(x<VW*.5){if(!G.stick)G.stick={id:e.pointerId,x:clamp(x,24,VW),y:clamp(y,24,VH-22),dx:0,dy:0}}else if(!G.fire)G.fire={id:e.pointerId,x,y,dx:0,dy:0}});
-cv.addEventListener('pointermove',e=>{const[x,y]=at(e);if(e.pointerType==='mouse'){G.touch=false;G.mouse.x=x;G.mouse.y=y;G.mouse.on=true;return}for(const s of[G.stick,G.fire])if(s&&s.id===e.pointerId){s.dx=x-s.x;s.dy=y-s.y}});
+  if(!G.touch){G.mouse={x:x0,y:y0,on:true,down:e.button===0};if(e.button===2)tap(B.swap);return}
+  if(x<SAFE.w*.5){if(!G.stick)G.stick={id:e.pointerId,x:clamp(x,24,SAFE.w),y:clamp(y,24,SAFE.h-22),dx:0,dy:0}}else if(!G.fire)G.fire={id:e.pointerId,x,y,dx:0,dy:0}});
+cv.addEventListener('pointermove',e=>{const[x0,y0]=at(e),x=x0-SAFE.l,y=y0-SAFE.t;if(e.pointerType==='mouse'){G.touch=false;G.mouse.x=x0;G.mouse.y=y0;G.mouse.on=true;return}for(const s of[G.stick,G.fire])if(s&&s.id===e.pointerId){s.dx=x-s.x;s.dy=y-s.y}});
 const lift=e=>{if(e.pointerType==='mouse')G.mouse.down=false;if(G.stick&&G.stick.id===e.pointerId)G.stick=null;if(G.fire&&G.fire.id===e.pointerId)G.fire=null};
 cv.addEventListener('pointerup',lift);cv.addEventListener('pointercancel',lift);cv.addEventListener('contextmenu',e=>e.preventDefault());
 addEventListener('keydown',e=>{
@@ -174,5 +174,6 @@ function loop(t){
   requestAnimationFrame(loop);const dt=Math.min(.1,(t-last)/1000||0);last=t;
   if(G.phase==='play'){frames++;if(t-since>1000){if(t-since<2000)fps=Math.round(frames*1000/(t-since));since=t;frames=0}}
   if(!(G.phase==='pause'&&G.party?.solo)){update(dt);camera(dt)}draw()}
+new ResizeObserver(size).observe(document.getElementById('scr'));addEventListener('orientationchange',()=>{for(const t of[0,150,400,900])setTimeout(()=>{scrollTo(0,0);size()},t)}); /* phones report the old size for a moment after turning */
 addEventListener('resize',size);visualViewport?.addEventListener('resize',size);size();quiet();requestAnimationFrame(loop);menu('loading');
 try{G.user=(await api('me')).user;if(G.user)net.open();else menu('signin')}catch(e){menu('signin',e.message)}

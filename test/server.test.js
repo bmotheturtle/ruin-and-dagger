@@ -201,6 +201,11 @@ test('a run is saved at every level and can be continued', () => {
   const u = new World({ keep: (_, o) => { a = o } }), k = u.add(1, 'P', readAccount(JSON.stringify(a))); u.start(null); assert.equal(k.acct.cash, cashFor(77, 4, false), 'an old run is cashed in when a new one starts'); assert.equal(k.acct.run.n, 0);
   const x = readAccount(JSON.stringify(a)); x.run.slots = ['gone', null]; const y = new World(), z = y.add(1, 'P', x); assert.equal(y.resume(1), false, 'a save this version cannot read is not lost: it is cashed in'); assert.equal(z.acct.run, null);
 });
+test('coins and parts earned during a level survive a restart or quitting', () => {
+  let a; const w = new World({ keep: (_, o) => { a = structuredClone(o) } }), h = w.add(1, 'P', acct('rogue')); run(w, 2); h.gold = 40; enter(3);
+  h.gold = 65; h.haul.parts.iron = 2; w.saveMoney(h); assert.equal(a.run.gold, 65); assert.equal(a.run.haul.parts.iron, 2); h.gold = 10; w.saveMoney(h); assert.equal(a.run.gold, 65, 'money spent on something that is lost comes back');
+  const v = new World(), g = v.add(1, 'P', a); v.resume(1); assert.equal(g.gold, 65); w.finish(1, 'left'); assert.equal(a.run, null); w.saveMoney(h); assert.equal(a.run, null, 'nothing is saved twice');
+});
 test('a helper is saved with the run', () => {
   let a; const w = new World({ keep: (_, o) => { a = structuredClone(o) } }); w.add(1, 'P', acct('rogue')); w.start('wizard'); use(w); enter(2); const v = new World(); v.add(1, 'P', a); assert.ok(v.resume(1)); assert.equal(v.heroes[1].who, 'wizard'); assert.ok(v.heroes[1].bot);
 });

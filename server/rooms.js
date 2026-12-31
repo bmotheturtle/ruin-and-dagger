@@ -95,6 +95,7 @@ export class Rooms {
   }
   /* leaving keeps the run: it was saved when the level started, and can be continued from the title */
   leave(room, p) {
+    const h = room.world.hero(p.id); if (h && !p.saved) room.world.saveMoney(h);
     room.world.remove(p.id); room.players.delete(p.id); this.at.delete(p.id);
     if (room.players.size) this.tellRoom(room); else this.rooms.delete(room.code);
   }
@@ -107,6 +108,9 @@ export class Rooms {
   save(room, p, result) { // each player's part of a run ends once: coins become cash
     if (p.saved || !room.world.run) return; const got = room.world.finish(p.id, result); if (got) { p.saved = true; p.got = got }
   }
+
+  /* the server is stopping, usually for an update */
+  close() { for (const room of this.rooms.values()) for (const p of room.players.values()) { const h = room.world.hero(p.id); if (h && !p.saved) room.world.saveMoney(h) } }
 
   /* ---------- clock ---------- */
   tick() {
