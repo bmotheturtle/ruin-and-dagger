@@ -17,6 +17,8 @@ const root = fileURLToPath(new URL('..', import.meta.url)), files = new Map();
 for (const [url, path, type] of [
   ['/', 'public/index.html', 'text/html; charset=utf-8'], ['/style.css', 'public/style.css', 'text/css; charset=utf-8'],
   ['/vt323.woff2', 'public/vt323.woff2', 'font/woff2'],
+  // the Home Screen picture. Some devices ask for apple-touch-icon.png without reading the page
+  ['/icon-180.png', 'public/icon-180.png', 'image/png'], ['/apple-touch-icon.png', 'public/icon-180.png', 'image/png'], ['/icon-540.png', 'public/icon-540.png', 'image/png'], ['/app.webmanifest', 'public/app.webmanifest', 'application/manifest+json'],
   ...['state', 'input', 'arsenal', 'meta', 'profile', 'weapons', 'heroes', 'world', 'mobs', 'step'].map(n => [`/shared/${n}.js`, `shared/${n}.js`, 'text/javascript; charset=utf-8']),
   ...['game', 'net', 'draw', 'art', 'mobart', 'bossart', 'home', 'render', 'fx', 'menus'].map(n => [`/${n}.js`, `public/${n}.js`, 'text/javascript; charset=utf-8']),
 ]) files.set(url, { body: readFileSync(root + path), type });
@@ -27,7 +29,7 @@ const VERSION = createHash('sha256').update(Buffer.concat([...files.values()].ma
 
 const HEADERS = {
   'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'Cross-Origin-Opener-Policy': 'same-origin',
-  'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; manifest-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
 };
 const last = v => String(v || '').split(',').at(-1).trim();
 function address(req) {

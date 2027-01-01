@@ -19,6 +19,7 @@ const about = 'Ruin & Dagger, a playable pixel art dungeon crawler. Unlock and u
 const put = (s, a, b) => { if (!s.includes(a)) throw new Error('Missing: ' + a); return s.replace(a, () => b) };
 let html = read('public/index.html');
 html = put(html, '</title>', `</title>\n<meta name="claude:search" content="${about.replace('&', '&amp;')}">`);
+html = put(html, '\n<link rel="manifest" href="/app.webmanifest">', '').replaceAll('/icon-180.png', 'data:image/png;base64,' + readFileSync(root + 'public/icon-180.png').toString('base64'));
 html = put(html, '<link rel="stylesheet" href="/style.css">', `<style>\n${put(read('public/style.css'), '/vt323.woff2', 'data:font/woff2;base64,' + font)}</style>`);
 html = put(html, '<script type="module" src="/game.js"></script>', `<script type="module">\n${script.replaceAll('</script', '<\\/script')}</script>`);
 mkdirSync(root + 'dist', { recursive: true }); writeFileSync(root + 'dist/preview.html', html); console.log('dist/preview.html', html.length, 'characters');
