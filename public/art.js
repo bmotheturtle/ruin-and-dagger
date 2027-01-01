@@ -7,12 +7,13 @@ import { WEAPONS } from '/shared/weapons.js';
 /* ---------- characters ---------- */
 const FACE=[".khhhsshhsshk.",".khhssssssshk.",".khssksssks"+"hk.",".khssksssks"+"hk.",".kksssssssskk."];
 const CLOAK=["..kkTTyyTTkk..",".kTttttttttTk.",".kTttttttttTk.","kTttttttttttTk","kTtttTttTtttTk","kTtttTttTtttTk","kTttTtttttTtTk","kkTTTkTTTkTTkk"];
+const ROBE=["..kkTTyyTTkk..",".kTttttttttTk.",".kTttttttttTk.","kTttttttttttTk","kTttTttttTttTk","kTttTttttTttTk","kTtTttttttTtTk","kTtTttttttTtTk","kTTtttTTtttTTk",".kkTTkkkkTTkk."];
 /* head: rows end just above the cloak. pal: colours. back/front: extra bits */
 const LOOKS={
   rogue:{head:["...kk....kk...", "..khHk.kkhk.kk", "..khhhkhHhkkhk", "kkkhHhhhhhhhhk", "khhhhHhhohhhk.", ".khHhhhhhhHhkk", "khhhohhhohhhhk", "kkhohsshhsshkk", "khhhsssssshhok", ".khsskssskshk.", "kkhsskssskshk.", ".kksssssssskk."],pal:{h:'#c4602a',H:'#f2a83e',o:'#8a3a1c'}},
   assassin:{head:["....kkkkkk....","..kkddddddkk..",".kddDDddddddk.",".kdDddddddddk.",".kddddddddddk.",".kddkkkkkkkdk.",".kdkssssssskk.",".kdkskssskskk.",".kdkrrrrrrrkk.",".kkdrrrrrrrkk."],pal:{t:'#3f3a58',T:'#2b2740',y:'#d8404a',s:'#e8c0a0'},back:(s,p)=>{r(2+s,21,5,2,p.r||P.r);r(0+s,22,4,2,p.R||P.R)}},
   engineer:{head:["....kkkkkk....","..kkooooookk..",".kooOOooooook.",".kGuuGGuuGGok.","kkkkkkkkkkkkkk",".khhhsshhsshk.",".khhssssssshk.",".khssksssks"+"hk.",".khhksssks"+"hhk.",".kkhhhhhhhhkk."],pal:{h:'#6a452e',H:'#8a5a3a',o:'#e07b2e',O:'#f8b860',t:'#5b7fa6',T:'#40597a',y:'#f0c750'}},
-  wizard:{head:[".........kk...","........kppk..",".......kpppk..","......kppppk..",".....kpppppk..","....kppvvpppk.","...kpppppppppk","..kyyyyyyyyyyk","kkppppppppppkk",".khhhsshhsshk.",".khhssssssshk.",".khssksssks"+"hk.",".khssksssks"+"hk.",".kksssssssskk."],pal:{h:'#b9c8ff',H:'#e6ecff',s:'#b67a52',S:'#8f5a3a',p:'#7b4fd0',v:'#a98af0',t:'#5a3fa8',T:'#40297e',y:'#8fe0f8'},front:p=>{r(6,20,2,5,INK);r(7,19,1,5,p.h);r(18,20,2,5,INK);r(18,19,1,5,p.h)}},
+  wizard:{robe:true,hx:-2,head:["....kkk...........","...kqppkkk........","...kkkqpppkk......","......kqpppvk.....",".......kqpppvk....","......kqppppvk....","......kqppppppk...",".....kqpppppppk...",".....kbbbbyybbk...",".kkkkkbbbbyybbkkk.","kqppppppppppppvvpk",".kkqqqqqqqqqqqqkk.",...FACE.map(q=>'..'+q+'..')],pal:{h:'#3a2a30',H:'#6a4c54',s:'#b67a52',S:'#8f5a3a',p:'#665078',v:'#8a74a0',q:'#463654',b:'#8a5a3a',t:'#665078',T:'#463654',y:'#d8b45a',u:'#8fe0f8'},over:p=>{r(16,20,4,9,INK);r(17,19,2,1,p.h);for(let i=0;i<2;i++){r(17,20+i*3,2,2,p.H);r(17,22+i*3,2,1,p.h)}r(17,26,2,2,p.u)}},
   priest:{head:["....yyyyyy....","...y......y...","....kkkkkk....","..kkwwwwwwkk..",".kwwwwwwwwwwk.",".kwwwwyywwwwk.",".kwyyyyyyyywk.",".kwhhsshhsswk.",".kwhsssssshwk.",".kwsskssskswk.",".kwsskssskswk.",".kwksssssskwk."],pal:{h:'#5a3527',H:'#7a4a37',s:'#f6d3b3',w:'#fbf6e6',t:'#f3ead0',T:'#cdbb8a',y:'#f0c750'}},
   keeper:{head:["....kkkkkk....","..kkEEEEEEkk..",".kEEeeEEEEEEk.","kkkkkkkkkkkkkk",".kbbbbbbbbbbk.",".kbkkkbkkkbbk.",".kbkukkkukbbk.",".kbkkkbkkkbbk.",".kbbbNNNNNbbk.",".kknnnnnnnnkk."],pal:{t:'#7a3b4a',T:'#5a2836',y:'#f0c750',b:'#a87448',N:'#5f3f2b'}}
 };
@@ -22,7 +23,7 @@ const SKINART={
   rogue:[,{pal:{h:'#e8f4ff',H:'#ffffff',o:'#a8c4e0',t:'#4a8ac0',T:'#2f5f90',y:'#c4f0ff'},on:()=>{r(6,19,14,3,INK);r(7,20,12,1,'#ffffff')}},{pal:{h:'#3e3a4c',H:'#ff8a28',o:'#c83a20',t:'#3a3040',T:'#251e2c',y:'#ff8a28'},on:()=>{r(8,9,1,2,'#ffd850');r(12,8,1,2,'#ffd850');r(16,9,1,2,'#ffd850')}},{pal:{h:'#6a4a2c',H:'#8a6a3a',o:'#4a3220',t:'#4f7a3a',T:'#35562a',y:'#a8d878'},on:()=>crown(10,7)}],
   assassin:[,{pal:{d:'#7a1e34',D:'#a83a4a',t:'#4a1a2a',T:'#33121e',y:'#f0c04a',r:'#2b2233',R:'#1f1828'}},{pal:{d:'#d8e0ec',D:'#ffffff',t:'#aab8cc',T:'#8494ac',y:'#5cb8f0',r:'#5cb8f0',R:'#2f6fc0'}},{pal:{d:'#2b2740',D:'#40365e',t:'#a8741e',T:'#7a5214',y:'#ffe88a',r:'#f0c04a',R:'#a8741e'},on:()=>{r(12,12,2,2,'#ffe88a')}}],
   engineer:[,{pal:{o:'#2f8f8a',O:'#8fe0d0',h:'#e8d0a0',H:'#fff0c8',t:'#c89a4a',T:'#94702e',y:'#8fe0f8'}},{pal:{o:'#3e3a4c',O:'#6c6880',u:'#ff8a28',h:'#2a2440',t:'#7a1e34',T:'#5a1626',y:'#ff8a28'}},{pal:{o:'#a8741e',O:'#ffe88a',u:'#c4f0ff',h:'#d8d8e0',H:'#ffffff',t:'#4d5068',T:'#38325e',y:'#f0c04a'},on:()=>{r(17,24,3,3,INK);r(18,25,1,1,'#ffe88a')}}],
-  wizard:[,{pal:{p:'#3c8746',v:'#86d058',t:'#5a3524',T:'#42261a',y:'#dba566',h:'#c83a20',H:'#ff8a28',s:'#f0c49a',S:'#cf9a70'},on:()=>{r(15,13,2,2,'#ffd850')}},{pal:{p:'#c83a20',v:'#ff8a28',t:'#7a1e34',T:'#5a1626',y:'#ffd850',h:'#ffd850',H:'#fffbe0'}},{pal:{p:'#2a2a5a',v:'#5a5aa8',t:'#22224a',T:'#1a1a38',y:'#ffe88a',h:'#ffffff',H:'#ffffff'},on:()=>{r(15,9,1,1,'#ffe88a');r(12,13,1,1,'#ffffff');r(18,14,1,1,'#ffe88a')}}],
+  wizard:[,{pal:{p:'#4c6e46',v:'#789a5c',q:'#344e36',b:'#5a3a26',t:'#6a4a34',T:'#4a3224',y:'#a8c870',h:'#8a3420',H:'#c05a2c',s:'#f0c49a',S:'#cf9a70',u:'#a8d878'},on:()=>{r(10,10,2,1,'#a8d878');r(11,9,1,1,'#a8d878')}},{pal:{p:'#8f3830',v:'#c05a3c',q:'#642430',b:'#3e2a2c',t:'#8f3830',T:'#642430',y:'#ffd850',h:'#c87a2c',H:'#f2b04a',u:'#ff8a28'}},{pal:{p:'#34386a',v:'#5c64a0',q:'#22244a',b:'#22244a',t:'#34386a',T:'#22244a',y:'#ffe88a',h:'#b8bcd0',H:'#f0f2fa',u:'#ffe88a'},on:()=>{r(13,8,1,1,'#ffe88a');r(12,9,1,1,'#ffffff');r(14,10,1,1,'#ffe88a');r(9,24,1,1,'#ffe88a');r(13,22,1,1,'#ffffff');r(12,26,1,1,'#ffe88a')}}],
   priest:[,{pal:{w:'#f8c8d8',t:'#e08aa8',T:'#b86484',y:'#fff0c8'}},{pal:{w:'#9ab0e0',t:'#4a5a9a',T:'#36427a',y:'#e8f0fa',s:'#e8d0c0'}},{pal:{w:'#4d5068',t:'#38325e',T:'#2a2440',y:'#86d058',s:'#d8d8c8',S:'#a8a890',h:'#d8d8d8'}}]
 };
 const HW=26,HH=34; /* frame size; feet at (13,31) */
@@ -35,17 +36,20 @@ function leg(hx,hy,gy,dx,lift,far){
   p.forEach(([x,y])=>{r(x-1,y,3,1,INK);r(x,y-1,1,3,INK)});p.forEach(([x,y,f])=>r(x,y,1,1,f));
 }
 const still=(x,y,far)=>{r(x,y,4,6,INK);r(x+3,y+3,2,3,INK);r(x+1,y,2,4,far?'#5f3f2b':P.b);r(x+1,y+4,3,1,far?'#33211a':'#4a3020')};
+const boot=(x,y,far)=>{r(x-1,y-4,5,6,INK);r(x,y-4,2,4,far?'#5f3f2b':P.b);r(x,y,3,1,far?'#33211a':'#4a3020')};
 function bodyFrame(L,f,b){
   return mk(HW,HH,()=>{
     const X=6,Y=10;
     if(L.back){c.save();c.translate(0,b);L.back(f<0?0:SWAY[f],{...P,...L.pal});c.restore()}
-    if(f<0){still(X+3,Y+16,true);still(X+7,Y+16,false)}
+    if(L.robe){const g=(f+3)%6,[a,u]=f<0?[-1,0]:CYC[g],[d,v]=f<0?[2,0]:CYC[f];boot(X+5+a,Y+20-u,true);boot(X+6+d,Y+20-v,false)}
+    else if(f<0){still(X+3,Y+16,true);still(X+7,Y+16,false)}
     else{const g=(f+3)%6;leg(X+5,Y+14+b,Y+20,CYC[g][0],CYC[g][1],true);leg(X+6,Y+14+b,Y+20,CYC[f][0],CYC[f][1],false)}
-    CLOAK.forEach((row,j)=>spr([row],X+(f<0||j<4?0:j<6?Math.round(SWAY[f]/2):SWAY[f]),Y+10+b+j,L.pal));
+    const C=L.robe?ROBE:CLOAK,n=C.length;C.forEach((row,j)=>spr([row],X+(f<0||j<n/2?0:j<n-2?Math.round(SWAY[f]/2):SWAY[f]),Y+10+b+j,L.pal));
     if(L.front){c.save();c.translate(0,b);L.front({...P,...L.pal});c.restore()}
-    spr(L.head,X,Y+10+b-L.head.length,L.pal);if(L.on){c.save();c.translate(0,b);L.on();c.restore()}
+    spr(L.head,X+(L.hx||0),Y+10+b-L.head.length,L.pal);if(L.over){c.save();c.translate(0,b);L.over({...P,...L.pal});c.restore()}
+    if(L.on){c.save();c.translate(0,b);L.on();c.restore()}
   })}
-const kneelFrame=(L,d)=>mk(HW,HH,()=>{spr(CLOAK,6,24,L.pal);spr(L.head,7,24+d-L.head.length,L.pal);
+const kneelFrame=(L,d)=>mk(HW,HH,()=>{spr(CLOAK,6,24,L.pal);spr(L.head,7+(L.hx||0),24+d-L.head.length,L.pal);
   const s=(L.pal.s||P.s),y=24+d-3;r(12,y,1,2,s);r(16,y,1,2,s);r(11,y+1,3,1,INK);r(15,y+1,3,1,INK)});
 /* every character in every skin, made the first time it is seen */
 const FRAMES={};
