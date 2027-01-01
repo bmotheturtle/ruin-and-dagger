@@ -39,7 +39,7 @@ export class Net {
     if (kind === 'god') { h.god = !h.god; w.ev.push({ a: 0, e: ['say', h.god ? 'You can\'t be hurt' : 'You can be hurt', 1.5] }) }
     if (kind === 'gold') { if (w.run) h.gold += 50; else { h.acct.cash += 500; w.changed(h) } }
     if (kind === 'parts') { for (const p in PARTS) if (w.run) h.haul.parts[p] = (h.haul.parts[p] || 0) + 10; else h.acct.parts[p] += 20; if (!w.run) { for (const id in WEAPONS) if (!WEAPONS[id].nodrop) h.acct.found[id] = 5; w.changed(h) } }
-    if (kind === 'level') { gain(h.acct, xpAt(lvl(h.acct) + 1) - h.acct.xp); h.acct.wins = Math.max(1, h.acct.wins); w.changed(h); w.ev.push({ a: 0, e: ['say', 'Level ' + lvl(h.acct), 1.5] }) }
+    if (kind === 'level') { gain(h.acct, xpAt(lvl(h.acct) + 5) - h.acct.xp); h.acct.wins = Math.max(1, h.acct.wins); w.changed(h); w.ev.push({ a: 0, e: ['say', 'Level ' + lvl(h.acct), 1.5] }) }
     if (kind === 'dry') { for (let i = 0; i < 20; i++) h.acct.garden[i] = 1; w.changed(h) }
     if (kind === 'give' && WEAPONS[what]) { h.slots[h.cur] = what; h.sw = -1 }
     if (!w.run) return;

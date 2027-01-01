@@ -6,7 +6,7 @@ import { CIDS, OWN, STATES, newHero, updateHero, botInput } from '../shared/hero
 import { WEAPONS, WIDS } from '../shared/weapons.js';
 import { BUFFLEVELS, buy, cashIn, giveBuff } from '../shared/meta.js';
 import { THEMES, dress, kitOf, stepGarden } from '../shared/world.js';
-import { lvl, unlockedBetween } from '../shared/profile.js';
+import { lookOf, lvl, unlockedBetween } from '../shared/profile.js';
 import { KINDS, addMob, updateMob } from '../shared/mobs.js';
 import { enter, newHaul, offerFor, outfit, stepItems, stepPicking, stepRooms, stepShots, stepThings, stepTimers, startRun, stepFriends, takeBuff, PETIDS, toCamp, spotFor } from '../shared/step.js';
 
@@ -147,7 +147,7 @@ export class World {
       m: this.mobs.map(m => [m.id, m.boss ? m.kind : KINDS.indexOf(m.kind), r2(m.x), r2(m.y), r1(m.z), r1(m.hp), m.max, (m.hop ? 1 : 0) | (m.face < 0 ? 2 : 0) | (m.safe ? 4 : 0) | (m.rage ? 8 : 0) | (m.gen ? 16 : 0) | (m.shake > 0 ? 32 : 0) | (m.burn > 0 ? 64 : 0) | (m.poison > 0 ? 128 : 0) | (m.slow > 0 ? 256 : 0) | (m.stun > 0 ? 512 : 0) | m.el << 10 | (m.under ? 4096 : 0) | (m.stone ? 8192 : 0) | (m.arm > 0 ? 16384 : 0) | (m.spinT > 0 || m.shotsLeft > 0 ? 32768 : 0), Math.round((m.step || 0) % 420), r2(m.act || 0), r2(m.M.front ? m.look ?? 0 : m.t), m.log?.length > 1 ? Math.round(m.log.reduce((n, q) => n + q[1], 0) / clamp(this.time - m.log[0][0], .6, 3)) : 0]),
     };
     if (this.turrets.length) o.u = this.turrets.map(t => [t.id, r1(t.x), r1(t.y), r1(Math.max(0, t.hp)), t.max, r2(t.aim), t.fl > 0 ? 1 : 0, r2(t.up)]);
-    if (this.pets.length) o.c = this.pets.map(p => [p.own.id, PETIDS.indexOf(p.kind), r1(p.x), r1(p.y), p.face, p.go]);
+    if (this.pets.length) o.c = this.pets.map(p => [p.own.id, PETIDS.indexOf(p.kind) * 8 + lookOf(p.own.acct, p.kind), r1(p.x), r1(p.y), p.face, p.go]);
     const home = this.shots.filter(s => s.foe && s.home); if (home.length) o.h = home.map(s => [s.id, r1(s.x), r1(s.y), r1(s.vx), r1(s.vy)]);
     return o;
   }

@@ -1,6 +1,7 @@
 /* Camp: furniture, wall decorations, floors and lamplight. Sizes of solid pieces are in FURN in shared/world.js */
-import { G, INK, c, disc, mk, outlined, pic, pline, r, setOf } from '/draw.js';
-import { CHESTLVL } from '/shared/profile.js';
+import { G, INK, c, disc, mk, outlined, pic, pline, r, setOf, spr } from '/draw.js';
+import { PETPIC } from '/petart.js';
+import { CHESTLVL, lookOf } from '/shared/profile.js';
 import { L, W } from '/shared/state.js';
 import { FL, T, cell, thash } from '/shared/world.js';
 const WD = ['#33211e', '#4d3228', '#6c4632', '#8b5f40', '#ab7c52', '#cfa572'], ST = ['#2b2833', '#403c4a', '#5a5564', '#787284', '#9a94a4'], RD = ['#4a1f2c', '#702f3a', '#95434a', '#b9655c'], GN = ['#23402f', '#35603f', '#4f8450', '#7dad66'], BL = ['#22374c', '#335872', '#4f8297', '#86b8bd'], PU = ['#2f2748', '#4a3d70', '#6b5a9c', '#9c8bc8'], CR = ['#6e5c50', '#a58d74', '#d0b998', '#efe0c0'], MT = ['#23262f', '#3b414e', '#5e6776', '#8f99a8', '#c8d0d8'], GD = ['#5f4526', '#94703a', '#cda250', '#f0d488'];
@@ -68,17 +69,29 @@ const POTS = {
 };
 const PLANT = {}, potArt = (k, d) => PLANT[k + d] ||= outlined(k === 'planter' ? 40 : 20, 32, () => POTS[k](d));
 const DROP = outlined(8, 10, () => { r(3, 0, 1, 2, '#8fe0f8'); r(2, 2, 3, 2, '#6cc0ee'); r(1, 4, 5, 3, '#4a9ae0'); r(2, 7, 3, 1, '#3f86d0'); r(2, 4, 1, 2, '#e6fbff') });
-/* ---------- pets: two frames each, facing right ---------- */
-const PETW = {
-  cat: [20, 15, k => { const C = '#d08a4a', L = '#e8ac6c', D = '#a8642e'; r(3, 6, 10, 5, C); r(3, 6, 9, 1, L); for (const x of [5, 8]) r(x, 6, 1, 3, D); r(11, 3, 7, 6, C); r(11, 1, 2, 2, C); r(16, 1, 2, 2, C); r(12, 3, 4, 1, L); r(13, 5, 1, 1, INK); r(16, 5, 1, 1, INK); r(17, 7, 1, 1, '#f4c0a8'); r(14, 7, 3, 1, L); pline(3, 7, 1, k ? 1 : 3, D, 1); for (const x of k ? [4, 9] : [3, 10]) r(x, 11, 2, 3, D); for (const x of k ? [6, 11] : [5, 12]) r(x, 11, 2, 2, C) }],
-  slime: [16, 13, k => { const y = k ? 3 : 1, h = k ? 9 : 11; r(3, y, 9, h, '#4f9a5c'); r(1, y + 3, 13, h - 3, '#4f9a5c'); r(2, y + 2, 11, h - 2, '#62b46e'); r(4, y + 1, 5, 2, '#a8e8a8'); r(6, y + 5, 1, 2, INK); r(10, y + 5, 1, 2, INK); r(8, y + 7, 1, 1, INK); r(1, y + h - 1, 13, 1, '#35704a') }],
-  owl: [20, 18, k => { const C = '#8a6a52', L = '#b8987a', D = '#5c4438'; r(6, 2, 9, 12, C); r(7, 7, 7, 7, L); for (const [x, y] of [[8, 9], [11, 9], [9, 11], [12, 11]]) r(x, y, 1, 1, C); r(6, 0, 2, 3, C); r(13, 0, 2, 3, C); r(7, 3, 3, 3, '#f4e8c8'); r(11, 3, 3, 3, '#f4e8c8'); r(8, 4, 1, 1, INK); r(12, 4, 1, 1, INK); r(10, 6, 1, 2, '#f0b040'); if (k) { r(1, 3, 5, 4, D); r(15, 3, 4, 4, D); r(0, 1, 3, 3, D); r(17, 1, 3, 3, D) } else { r(3, 7, 3, 6, D); r(15, 7, 3, 6, D) } r(8, 14, 1, 2, '#f0b040'); r(12, 14, 1, 2, '#f0b040') }],
-  drake: [24, 19, k => { const C = '#a83f4a', L = '#d86a62', D = '#6e2638', Y = '#f0c070'; pline(6, 12, 1, k ? 8 : 10, C, 2); r(0, k ? 6 : 8, 2, 2, Y); r(5, 8, 11, 6, C); r(7, 11, 8, 3, Y); r(6, 8, 9, 1, L); r(14, 4, 7, 6, C); r(14, 4, 6, 1, L); r(20, 7, 3, 2, L); r(18, 5, 1, 2, INK); r(14, 2, 1, 2, Y); r(17, 2, 1, 2, Y); if (k) { r(6, 1, 5, 2, D); r(7, 3, 5, 3, D); r(8, 6, 4, 2, D); r(6, 1, 1, 4, L) } else { r(4, 5, 7, 3, D); r(2, 7, 5, 3, D); r(3, 5, 7, 1, L) } r(7, 14, 2, 3, D); r(12, 14, 2, 3, D) }]
+/* ---------- pets: standing, moving and blinking, made from one picture each ---------- */
+const row = (s, n) => n > 0 ? '.'.repeat(n) + s.slice(0, -n) : n < 0 ? s.slice(-n) + '.'.repeat(-n) : s;
+const MOVES = {
+  /* legs pass each other and the tip of the tail swings */
+  cat: a => { const n = a.length, top = /^\.{5}/.test(a[0]) ? 4 : 2, two = a[n - 2].match(/[^.]+/g).length > 2; return a.map((s, j) => { if (j < top) return row(s.slice(0, 5), 1) + s.slice(5); if (j < n - (two ? 2 : 1)) return s; let k = 0; const o = [...'.'.repeat(s.length)]; for (const m of s.matchAll(/[^.]+/g)) { const d = k++ % 2 ? -1 : 1; [...m[0]].forEach((ch, i) => o[m.index + i + d] = ch) } return o.join('') }) },
+  /* squashed: one row lower and a little wider at the bottom */
+  slime: a => { const n = a.length, k = n - 8; return a.filter((_, j) => j !== k).map((s, j) => j >= n - 5 ? s[0] + s + s[0] : '.' + s + '.') },
+  /* little wings out */
+  owl: a => a.map((s, j) => { const w = { 8: ['bb', 'bb'], 9: ['bbb', 'bbb'], 10: ['.bb', 'bb.'] }[j] || ['...', '...']; return w[0].padStart(3, '.') + s + w[1].padEnd(3, '.') }),
+  /* wings beat down, or the whole body ripples if it has none */
+  drake: a => {
+    const w = a[0].length; if (a.length < 12) return a.concat('.'.repeat(w)).map((_, j, l) => [...'.'.repeat(w)].map((_, x) => { const d = x > 11 ? 0 : Math.round(Math.sin(x * .75)); return l[j - d]?.[x] || '.' }).join(''));
+    const o = a.map(s => [...s]), wing = o.slice(0, 7).map(l => l.slice(2, 12)); for (let j = 0; j < 7; j++) for (let x = 2; x < 12; x++) o[j][x] = '.';
+    for (let j = 0; j < 3; j++) for (let x = 0; x < 10; x++) { const q = wing[j * 2 + 1][x]; if (q !== '.') o[j + 4][x + 2] = q } return o.map(l => l.join(''));
+  }
 };
+const blink = a => a.map((s, j) => s.replace(/e+/g, (m, x) => a[j + 1]?.[x] === 'e' ? s[x - 1].repeat(m.length) : '#'.repeat(m.length)));
 const PETART = {};
-export const petArt = k => PETART[k] ||= [0, 1].map(f => setOf(outlined(PETW[k][0], PETW[k][1], () => PETW[k][2](f))));
+export const petArt = (k, l = 0) => PETART[k + l] ||= (([a, m]) => [a, MOVES[k](a), blink(a)].map(q => setOf(outlined(q[0].length + 2, q.length + 2, () => spr(q, 1, 1, { ...m, '#': INK })))))(PETPIC[k][l] || PETPIC[k][0]);
 export function drawPet(p) {
-  const fly = p.kind === 'owl' || p.kind === 'drake', x = Math.round(p.x), y = Math.round(p.y), A = petArt(p.kind), q = fly ? Math.floor(W.time * (p.go ? 9 : 5)) % 2 : p.go ? Math.floor(W.time * 9) % 2 : p.kind === 'slime' ? Math.floor(W.time * 2) % 2 : 0, s = A[q][0][p.face < 0 ? 1 : 0], up = fly ? 13 + Math.round(Math.sin(W.time * 4) * 2) : p.kind === 'slime' && p.go && q === 0 ? 4 : 0;
+  const t = W.time, fly = p.kind === 'drake', hop = p.kind === 'owl' || p.kind === 'slime', x = Math.round(p.x), y = Math.round(p.y), A = petArt(p.kind, p.look), u = (t * 3.2) % 1, jump = hop && p.go ? Math.round(Math.sin(u * Math.PI) * 5) : 0,
+    q = fly ? Math.floor(t * (p.go ? 9 : 5)) % 2 : hop ? p.go ? p.kind === 'owl' ? +(jump > 1) : +(jump < 2) : (t + p.look * .7) % 3.4 < .14 ? 2 : p.kind === 'slime' ? Math.floor(t * 2) % 2 : 0 : p.go ? Math.floor(t * 9) % 2 : (t + .9) % 3.1 < .14 ? 2 : 0,
+    s = A[q][0][p.face < 0 ? 1 : 0], up = fly ? 9 + Math.round(Math.sin(t * 4) * 2) : jump;
   r(x - 5, y - 1, 11, 2, 'rgba(20,16,28,.3)'); pic(s, x - Math.floor(s.width / 2), y - s.height - up + 1);
 }
 const CAN = outlined(20, 15, () => { r(5, 4, 9, 9, MT[2]); r(5, 4, 9, 1, MT[4]); r(5, 4, 2, 9, MT[3]); r(5, 12, 9, 1, MT[1]); pline(13, 10, 18, 4, MT[3], 2); r(16, 2, 3, 2, MT[4]); pline(5, 5, 2, 8, MT[3], 1); pline(2, 8, 5, 11, MT[3], 1); r(7, 1, 5, 1, MT[3]); r(6, 2, 1, 2, MT[3]); r(12, 2, 1, 2, MT[3]) });
@@ -107,10 +120,10 @@ export function drawFurn(p) {
   if (p.k === 'quench') for (let i = 0; i < 3; i++) { const u = (W.time * .45 + i / 3) % 1; c.globalAlpha = .3 * (1 - u); disc(X + 15 + Math.sin(u * 6 + i * 2) * 3, b - 20 - u * 16, 2 + u * 3, '#dce8ee'); c.globalAlpha = 1 }
 }
 /* a cat, asleep by the fire. Its side rises and falls, and an ear twitches now and then */
-const CAT = [0, 1].map(k => outlined(22, 13, () => { const y = 3 - k; r(3, y + 2, 15, 8 + k, '#d08a4a'); r(5, y, 11, 3, '#d08a4a'); r(5, y, 9, 1, '#e8ac6c'); for (const x of [8, 11, 14]) r(x, y, 1, 4, '#a8642e'); r(1, 5, 7, 6, '#d08a4a'); r(1, 3, 2, 2, '#d08a4a'); r(5, 3, 2, 2, '#d08a4a'); r(2, 8, 2, 1, INK); r(5, 8, 2, 1, INK); r(4, 10, 14, 1, '#a8642e'); r(16, 6, 4, 4, '#a8642e'); r(8, 10, 9, 1, '#e8ac6c') }));
+const CATS = {}, napper = l => CATS[l] ||= (([, m]) => [0, 1].map(k => outlined(22, 13, () => { const y = 3 - k; r(3, y + 2, 15, 8 + k, m.a); r(5, y, 11, 3, m.a); r(5, y, 9, 1, m.c || m.a); for (const x of [8, 11, 14]) r(x, y, 1, 4, m.b); r(1, 5, 7, 6, m.a); r(1, 3, 2, 2, m.a); r(5, 3, 2, 2, m.a); r(2, 8, 2, 1, INK); r(5, 8, 2, 1, INK); r(4, 10, 14, 1, m.b); r(16, 6, 4, 4, m.b); r(8, 10, 9, 1, m.c || m.a) })))(PETPIC.cat[l]);
 export function drawCanSpot(t) { if (G.me?.can) return; r(t.x - 6, t.y, 13, 2, 'rgba(20,16,28,.3)'); pic(CAN, t.x - 10, t.y - 14) }
 export function drawDeco(d) {
-  if (d.k === 'cat') { if (G.acct?.pet === 'cat') return;  r(d.x - 9, d.y - 1, 19, 3, 'rgba(20,16,28,.3)'); pic(CAT[Math.sin(W.time * 1.6) > 0 ? 1 : 0], d.x - 11, d.y - 12); const u = (W.time * .3) % 1; if (u < .7) { c.globalAlpha = 1 - u; r(d.x - 9 - u * 4, d.y - 14 - u * 12, 3, 1, '#efe0c0'); r(d.x - 8 - u * 4, d.y - 13 - u * 12, 1, 1, '#efe0c0'); r(d.x - 9 - u * 4, d.y - 12 - u * 12, 3, 1, '#efe0c0'); c.globalAlpha = 1 } }
+  if (d.k === 'cat') { if (G.acct?.pet === 'cat') return;  r(d.x - 9, d.y - 1, 19, 3, 'rgba(20,16,28,.3)'); pic(napper(lookOf(G.acct, 'cat'))[Math.sin(W.time * 1.6) > 0 ? 1 : 0], d.x - 11, d.y - 12); const u = (W.time * .3) % 1; if (u < .7) { c.globalAlpha = 1 - u; r(d.x - 9 - u * 4, d.y - 14 - u * 12, 3, 1, '#efe0c0'); r(d.x - 8 - u * 4, d.y - 13 - u * 12, 1, 1, '#efe0c0'); r(d.x - 9 - u * 4, d.y - 12 - u * 12, 3, 1, '#efe0c0'); c.globalAlpha = 1 } }
   if (d.k === 'lantern') { const s = Math.round(Math.sin(W.time * 1.3 + d.x) * 1); r(d.x, d.y - 60, 1, 14, MT[0]); r(d.x - 4 + s, d.y - 47, 9, 12, INK); r(d.x - 3 + s, d.y - 46, 7, 2, MT[2]); r(d.x - 3 + s, d.y - 44, 7, 7, '#f0b050'); r(d.x - 1 + s, d.y - 43, 3, 5, '#ffeeb0'); r(d.x - 3 + s, d.y - 37, 7, 1, MT[2]); c.globalAlpha = .1; disc(d.x + s, d.y - 41, 17, '#ffb858'); c.globalAlpha = 1 }
 }
 

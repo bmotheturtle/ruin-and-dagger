@@ -94,7 +94,7 @@ function between(dt){ /* everyone else is drawn a few steps in the past, between
   W.heroes=list.filter(Boolean);
   const ta=new Map((a.u||[]).map(t=>[t[0],t])),was=new Map(W.turrets.map(t=>[t.id,t]));
   W.turrets=(b.u||[]).map(([id,x,y,hp,max,aim,fl,up])=>Object.assign(was.get(id)||{id},{x,y,hp,max,aim:turnMix(ta.get(id)?.[5]??aim,aim,q),fl,up}));
-  const pa2=new Map((a.c||[]).map(t=>[t[0],t]));W.pets=(b.c||[]).map(([id,k,x,y,face,go])=>{const o=pa2.get(id),far=o&&Math.hypot(o[2]-x,o[3]-y)<50?q:1;return{kind:PETIDS[k],x:mix(o?.[2]??x,x,far),y:mix(o?.[3]??y,y,far),face,go}});
+  const pa2=new Map((a.c||[]).map(t=>[t[0],t]));W.pets=(b.c||[]).map(([id,k,x,y,face,go])=>{const o=pa2.get(id),far=o&&Math.hypot(o[2]-x,o[3]-y)<50?q:1;return{kind:PETIDS[k>>3],look:k&7,x:mix(o?.[2]??x,x,far),y:mix(o?.[3]??y,y,far),face,go}});
   for(const z of W.circles){z.t=Math.max(0,(z.end-clock)/TICK);z.a+=dt}W.circles=W.circles.filter(z=>z.t>0||z.end-clock>-60);
 }
 

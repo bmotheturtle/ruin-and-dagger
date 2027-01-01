@@ -4,7 +4,7 @@ import { FX, LEAF } from '/fx.js';
 import { editPads, facts, letGo, net, sizePad } from '/game.js';
 import { PADS } from '/render.js';
 import { petArt } from '/home.js';
-import { CRAFTLVL, PETS, QUEST, QUEST3, UNLOCKS, lvl, openQuests, xpAt } from '/shared/profile.js';
+import { CRAFTLVL, PETS, QUEST, QUEST3, UNLOCKS, lookOf, lvl, openQuests, xpAt } from '/shared/profile.js';
 import { Net, api, fresh } from '/net.js';
 import { THEMES, stageName } from '/shared/world.js';
 import { L, W } from '/shared/state.js';
@@ -98,7 +98,7 @@ export function compare(id,held,swap,sale){
   box.className=a?'':'one';box.hidden=false}
 /* ---------- player level ---------- */
 const lvBar=(a,cls='')=>{const l=lvl(a),from=xpAt(l),to=xpAt(l+1);return div('lv '+cls,el('b',{},'Level '+l),barOf((a.xp-from)/(to-from)),el('small',{},a.xp-from+'/'+(to-from)+' XP'))};
-const petPic=(k,z)=>big(petArt(k)[0][0][0],z);
+const petPic=(k,l,z)=>big(petArt(k,l)[0][0][0],z);
 /* the bar on top of the screen while the touch buttons are being moved */
 export function editBar(on=true){
   const e=$('edit');e.hidden=!on;if(!on){menu('settings');return}
@@ -170,7 +170,7 @@ export function menu(kind,note='',what){
     if(d&&G.haul&&Object.keys(G.haul.parts).length)info.push(partsRow(G.haul.parts));
     if(!solo&&G.party)info.push(para('Party code ',el('b',{class:'code'},G.party.code),el('br'),G.party.members.map(m=>m.name+(m.on?'':' (away)')).join(', ')));
     const acts=[btn('Keep playing',resume,'go'),btn('Settings',()=>{back='pause';menu('settings')}),btn('Profile',()=>{back='pause';menu('profile')}),btn('How to play',()=>{back='pause';menu('help')}),solo&&d&&btn('End run for cash',()=>net.send({t:'camp'})),btn(solo?(d?'Save and quit':'Main menu'):'Leave the party',()=>net.send({t:'leave'}))];
-    if(Net.preview){const t=(s,k)=>btn(s,()=>{resume();net.cheat(k)});info.push(el('h2',{},'Test tools'),div('tools',d&&[t('Refill everything','refill'),t('One heart','low'),t('Beat this room','beat'),t('Next level','next'),t('Skip to boss','boss')],t('Can or can\'t be hurt','god'),t('Money','gold'),t('Weapon parts','parts'),t('Level up','level'),t('Dry plants','dry'),btn('Any weapon',()=>menu('rack'))))}
+    if(Net.preview){const t=(s,k)=>btn(s,()=>{resume();net.cheat(k)});info.push(el('h2',{},'Test tools'),div('tools',d&&[t('Refill everything','refill'),t('One heart','low'),t('Beat this room','beat'),t('Next level','next'),t('Skip to boss','boss')],t('Can or can\'t be hurt','god'),t('Money','gold'),t('Weapon parts','parts'),t('5 levels up','level'),t('Dry plants','dry'),btn('Any weapon',()=>menu('rack'))))}
     if(fps)info.push(el('small',{class:'dim'},fps+' fps'+(Net.preview||ping===null?'':', '+ping+' ms')));
     panel(solo?'Paused':'Menu',[div('pz',div('acts',acts),div('sc',info))],{...X,right:d&&el('span',{class:'place'},stageName(L.n)+' '+L.theme.n)})}
   if(kind==='start'&&G.me){
@@ -185,7 +185,8 @@ export function menu(kind,note='',what){
     if(profTab==='quests'){const open=openQuests(a),ms=(Math.floor((Date.now()+10.5*36e5)/864e5)+1)*864e5-10.5*36e5-Date.now(),h=Math.floor(ms/36e5);
       main=[...open.map((q,i)=>{const Q=QUEST(q.i),done=q.have>=Q.n;return div('qs'+(q.got?' got':''),div('',el('span',{},Q.s),div('ql',barOf(q.have/Q.n),el('small',{},q.have+'/'+Q.n))),q.got?el('em',{},'Done'):done?btn('Collect',()=>net.send({t:'buy',k:'quest',i}),'go'):div('rw',el('small',{},Q.xp+' XP'),cash(Q.cash)))}),l<QUEST3&&el('p',{class:'dim'},'A third quest opens at level '+QUEST3),el('p',{class:'dim'},'New quests in '+(h?h+' h':Math.max(1,Math.floor(ms/6e4))+' min'))]}
     if(profTab==='unlocks')main=UNLOCKS.map(([n,t,d])=>div('up'+(l>=n?' got':''),el('b',{},l>=n?'✓':String(n)),el('span',{},t,el('small',{},d)),l>=n?null:el('small',{},'Level '+n)));
-    if(profTab==='pets')main=div('heroes',Object.entries(PETS).map(([k,P])=>{const has=l>=P.l,on=a.pet===k,e=btn('',()=>net.send({t:'buy',k:'pet',p:on?null:k}),'hero');const c1=petPic(k,3);if(!has)c1.className='lock';e.append(c1,el('span',{},P.n),has?el('em',{},on?'With you':'Take along'):el('em',{},'Level '+P.l));e.setAttribute('aria-pressed',on);e.disabled=!has;tipOn(e,P.n,P.d,null);return e}));
+    if(profTab==='pets')main=[...Object.entries(PETS).flatMap(([k,P])=>[el('h2',{},P.n),div('heroes pets',P.looks.map(([n,at],i)=>{const has=l>=at,on=a.pet===k&&lookOf(a,k)===i,e=btn('',()=>net.send({t:'buy',k:'pet',p:on?null:k,l:i}),'hero'),pic=petPic(k,i,2);if(!has)pic.className='lock';
+      e.append(pic,el('span',{},n),el('em',{},on?'With you':has?'':'Level '+at));e.setAttribute('aria-pressed',on);e.disabled=!has;tipOn(e,n+' '+P.n.split(' ').pop().toLowerCase(),has?P.d+'.':'You get this one at level '+at+'.',null);return e}))])];
     panel(G.user?.name||'Profile',[lvBar(a,'wide1'),seg([['quests','Quests'],['unlocks','Unlocks'],['pets','Pets']],()=>profTab,k=>{profTab=k;refresh()},'tabs'),div('sc list',main)],{x:out,note,right:cash(a.cash),cls:'prof'})}
   if(kind==='rack'&&G.me){
     G.phase='pause';again=[kind];const cats=['All',...new Set(WIDS.map(i=>WEAPONS[i].k))],pick=rackPick||G.me.slots[G.me.cur]||WIDS[0];

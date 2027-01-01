@@ -12,7 +12,8 @@ import { DT, TAU, TICK, dist, newState, use } from '../shared/state.js';
 import { CHARS, CIDS, flowTo, hurt, newHero, updateHero } from '../shared/heroes.js';
 import { WEAPONS, WIDS, rollWeapon } from '../shared/weapons.js';
 import { BUFFLEVELS, BUFFS, buy, cashFor, giveBuff, newAccount, readAccount } from '../shared/meta.js';
-import { CRAFTLVL, QUEST, UNLOCKS, claimQuest, freshQuests, levelOf, lvl, openQuests, questsFor, tally, xpAt } from '../shared/profile.js';
+import { PETPIC } from '../public/petart.js';
+import { CRAFTLVL, PETS, QUEST, UNLOCKS, claimQuest, freshQuests, levelOf, lvl, openQuests, questsFor, tally, xpAt } from '../shared/profile.js';
 import { addMob, hitMob } from '../shared/mobs.js';
 import { addChest, makeLevel, makeLobby, useThing } from '../shared/world.js';
 import { enter, nextLevel, stepThings } from '../shared/step.js';
@@ -282,7 +283,10 @@ test('profile: XP, levels, old accounts and what is locked', () => {
   const old = readAccount(JSON.stringify({ cash: 5, who: 'rogue', chars: ['rogue', 'priest'], ups: { rogue: 3 }, found: { axe: 2, sword: 1 } }), {}, { runs: 9, wins: 1, kills: 800, level: 14 });
   assert.ok(lvl(old) >= 5, 'the workshop stays open for people who used it'); assert.deepEqual(old.know, ['axe']); assert.equal(old.wins, 1); assert.deepEqual(readAccount(JSON.stringify(old), {}, { wins: 9, kills: 1e6 }), old, 'only counted once');
   const a = newAccount(); assert.equal(typeof buy(a, { k: 'pet', p: 'cat' }), 'string'); a.xp = xpAt(1); assert.equal(buy(a, { k: 'pet', p: 'cat' }), null); assert.equal(a.pet, 'cat'); for (const p of ['drake', 'x', 7, '__proto__']) assert.equal(typeof buy(a, { k: 'pet', p }), 'string'); assert.equal(buy(a, { k: 'pet', p: null }), null);
-  for (const [l] of UNLOCKS) assert.ok(l > 0 && l <= 25); for (const r in CRAFTLVL) assert.ok(CRAFTLVL[r] >= 5);
+  // looks come with levels, and a saved account can't hold one it hasn't reached
+  for (const l of [1, 7, 8, -1, .5, 'x']) assert.equal(typeof buy(a, { k: 'pet', p: 'cat', l }), 'string'); a.xp = xpAt(2); assert.equal(buy(a, { k: 'pet', p: 'cat', l: 1 }), null); assert.deepEqual([a.pet, a.look.cat], ['cat', 1]);
+  assert.equal(readAccount(JSON.stringify(a)).look.cat, 1); assert.deepEqual(readAccount(JSON.stringify({ ...a, look: { cat: 7, owl: 1, x: 2 } })).look, {}); assert.equal(Object.values(PETS).flatMap(p => p.looks).length, 32); for (const k in PETS) assert.equal(PETPIC[k].length, PETS[k].looks.length); a.pet = null;
+  for (const [l] of UNLOCKS) assert.ok(l > 0 && l <= 40); for (const r in CRAFTLVL) assert.ok(CRAFTLVL[r] >= 5);
 });
 test('daily quests: count, finish once, pay once and change every day', () => {
   for (let d = 2e4; d < 20060; d++) { const l = questsFor(d); assert.equal(new Set(l.map(i => QUEST(i).k)).size, 3) }

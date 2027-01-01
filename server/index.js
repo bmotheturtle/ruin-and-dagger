@@ -20,7 +20,7 @@ for (const [url, path, type] of [
   // the Home Screen picture. Some devices ask for apple-touch-icon.png without reading the page
   ['/icon-180.png', 'public/icon-180.png', 'image/png'], ['/apple-touch-icon.png', 'public/icon-180.png', 'image/png'], ['/icon-540.png', 'public/icon-540.png', 'image/png'], ['/app.webmanifest', 'public/app.webmanifest', 'application/manifest+json'],
   ...['state', 'input', 'arsenal', 'meta', 'profile', 'weapons', 'heroes', 'world', 'mobs', 'step'].map(n => [`/shared/${n}.js`, `shared/${n}.js`, 'text/javascript; charset=utf-8']),
-  ...['game', 'net', 'draw', 'art', 'mobart', 'bossart', 'home', 'render', 'fx', 'menus'].map(n => [`/${n}.js`, `public/${n}.js`, 'text/javascript; charset=utf-8']),
+  ...['game', 'net', 'draw', 'art', 'mobart', 'bossart', 'home', 'petart', 'render', 'fx', 'menus'].map(n => [`/${n}.js`, `public/${n}.js`, 'text/javascript; charset=utf-8']),
 ]) files.set(url, { body: readFileSync(root + path), type });
 
 /* Every page carries the version it came from. After an update, pages that were left open are told to reload instead of playing on with old rules. */

@@ -1,7 +1,7 @@
 /* Everything that lasts between runs: cash, characters, upgrades, skins, weapon parts and crafting. Plus the buffs picked during a run.
    Prices and rules are here once, so the menus show exactly what the server will charge. */
 import { WEAPONS } from './arsenal.js';
-import { CRAFTLVL, PETS, XP, claimQuest, QUEST, freshQuests, gain, levelOf, lvl, openQuests, runXp, unlockedBetween, xpAt } from './profile.js';
+import { CRAFTLVL, PETS, XP, lookOf, claimQuest, QUEST, freshQuests, gain, levelOf, lvl, openQuests, runXp, unlockedBetween, xpAt } from './profile.js';
 
 /* ---------- turning coins into cash. cleared: how many levels were finished ---------- */
 export const cashFor = (coins, cleared, win, bad = false) => (Math.round(coins * Math.min(.4, .15 + .02 * cleared)) + cleared * 4 + Math.floor(cleared / 5) * 15 + (win ? 75 : 0)) * (bad ? 2 : 1);
@@ -36,7 +36,7 @@ export function craftCost(id) {
 }
 
 /* ---------- accounts ---------- */
-export const newAccount = () => ({ cash: 0, who: 'rogue', chars: ['rogue'], ups: {}, ab2: [], ab: {}, skins: {}, skin: {}, found: {}, parts: { iron: 0, bone: 0, gear: 0, crystal: 0, core: 0 }, carry: null, run: null, know: [], xp: 0, wins: 0, pet: null, garden: {}, quests: null, freebie: false });
+export const newAccount = () => ({ cash: 0, who: 'rogue', chars: ['rogue'], ups: {}, ab2: [], ab: {}, skins: {}, skin: {}, found: {}, parts: { iron: 0, bone: 0, gear: 0, crystal: 0, core: 0 }, carry: null, run: null, know: [], xp: 0, wins: 0, pet: null, look: {}, garden: {}, quests: null, freebie: false });
 /* saved data from any older version becomes a complete account */
 export function readAccount(json, old = {}, stats = null) {
   const a = newAccount(); let o = null; try { o = json ? JSON.parse(json) : null } catch { /* unreadable: start from what else is known */ }
@@ -48,7 +48,8 @@ export function readAccount(json, old = {}, stats = null) {
     a.xp = Math.round((stats?.kills || 0) * XP.kill + (stats?.runs || 0) * 30 + a.wins * XP.win + (a.chars.length - 1) * XP.char + a.ab2.length * XP.ability + Object.values(a.ups).reduce((s, n) => s + XP.up.slice(0, n).reduce((q, v) => q + v, 0), 0));
     if (a.know.length) a.xp = Math.max(a.xp, xpAt(5)); // nobody loses the workshop they were already using
   }
-  if (a.pet && !PETS[a.pet]) a.pet = null;
+  if (a.pet && !Object.hasOwn(PETS, String(a.pet))) a.pet = null;
+  const look = {}; for (const k in PETS) { const i = a.look?.[k]; if (Number.isInteger(i) && PETS[k].looks[i]?.[1] <= lvl(a)) look[k] = i } a.look = look;
   return a;
 }
 /* a run ends: coins become cash, and the parts and weapons found are added to the account */
@@ -65,7 +66,7 @@ export const viewAccount = a => (freshQuests(a), { ...a, quests: { day: a.quests
 export function buy(a, m) {
   const who = m.who, has = a.chars.includes(who), pay = n => { if (a.cash < n) return 'Not enough cash.'; a.cash -= n; return null };
   if (m.k === 'quest') return claimQuest(a, m.i);
-  if (m.k === 'pet') { const p = m.p === null ? null : Object.hasOwn(PETS, String(m.p)) && PETS[m.p]; if (p && lvl(a) < p.l) return 'Your pet unlocks at level ' + p.l + '.'; if (p === false) return 'That does not exist.'; a.pet = m.p; return null }
+  if (m.k === 'pet') { const p = m.p === null ? null : Object.hasOwn(PETS, String(m.p)) && PETS[m.p]; if (p === false) return 'That does not exist.'; if (p) { const i = m.l ?? lookOf(a, m.p), L = Number.isInteger(i) && p.looks[i]; if (!L) return 'That does not exist.'; if (lvl(a) < L[1]) return 'This pet unlocks at level ' + L[1] + '.'; (a.look ||= {})[m.p] = i } a.pet = m.p; return null }
   if (m.k !== 'craft' && !Object.hasOwn(CHARPRICE, String(who))) return 'That does not exist.';
   if (m.k === 'char') { if (has) return 'You already have them.'; const e = pay(CHARPRICE[who]); if (!e) { a.chars.push(who); a.who = who; gain(a, XP.char) } return e }
   if (m.k !== 'craft' && !has) return 'Unlock this character first.';

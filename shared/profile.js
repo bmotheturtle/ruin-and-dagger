@@ -14,10 +14,19 @@ export const runXp = (o, cleared, win, bad) => Math.round((cleared * XP.level + 
 
 /* ---------- unlocks ---------- */
 export const CRAFTLVL = { common: 5, uncommon: 5, rare: 8, epic: 12, mythic: 16, legendary: 20, unique: 25 };
-export const PETS = { cat: { n: 'Cat', l: 1, d: 'Naps by the fire, scratches in the dungeon' }, slime: { n: 'Pocket slime', l: 6, d: 'Bounces after you and bumps into enemies' }, owl: { n: 'Owl', l: 14, d: 'Swoops down on enemies from above' }, drake: { n: 'Little drake', l: 22, d: 'Nips at enemies and thinks it is huge' } };
+/* looks: [name, the level that gives it]. The first one comes with the pet itself. The pictures are in public/petart.js, in the same order */
+export const PETS = {
+  cat: { n: 'Cat', d: 'Naps by the fire, scratches in the dungeon', looks: [['Shadow', 1], ['Fluffy', 2], ['Moss', 9], ['Ember', 12], ['Starry', 13], ['Frost', 19], ['Bone', 28], ['Crystal', 33]] },
+  slime: { n: 'Pocket slime', d: 'Bounces after you and bumps into enemies', looks: [['Sprout', 6], ['Ember', 10], ['Frost', 11], ['Autumn', 15], ['Starry', 18], ['Knight', 21], ['Bone', 29], ['Crystal', 34]] },
+  owl: { n: 'Owl', d: 'Hops along and pecks at enemies', looks: [['Midnight', 14], ['Autumn', 16], ['Moss', 17], ['Starry', 20], ['Frost', 23], ['Ember', 26], ['Bone', 31], ['Crystal', 35]] },
+  drake: { n: 'Little drake', d: 'Nips at enemies and thinks it is huge', looks: [['Ember', 22], ['Moss', 24], ['Frost', 25], ['Autumn', 27], ['Midnight', 30], ['Starry', 32], ['Bone', 36], ['Crystal', 37]] }
+};
+for (const k in PETS) PETS[k].l = PETS[k].looks[0][1];
+export const lookOf = (a, k) => PETS[k]?.looks[a?.look?.[k]] ? a.look[k] : 0;
 export const CHESTLVL = 10, CHESTLVL2 = 18, QUEST3 = 3, TRADELVL = 7, GREENLVL = 4;
-export const UNLOCKS = [[1, 'Cat', 'A pet that follows you into the dungeon'], [QUEST3, 'Third daily quest', 'One more quest every day'], [GREENLVL, 'Green thumb', 'Watering a plant also gives 2 cash'], [5, 'Workshop', 'Craft common and uncommon weapons'], [6, 'Pocket slime', 'A new pet'], [TRADELVL, 'Better traders', 'Rarer weapons for sale in camp'], [8, 'Rare crafting', 'Craft rare weapons'],
-  [CHESTLVL, 'Weapon chest', 'A free basic weapon in camp before every run'], [12, 'Epic crafting', 'Craft epic weapons'], [14, 'Owl', 'A new pet'], [16, 'Mythic crafting', 'Craft mythic weapons'], [CHESTLVL2, 'Better weapon chest', 'It can hold rare weapons'], [20, 'Legendary crafting', 'Craft legendary weapons'], [22, 'Little drake', 'A new pet'], [25, 'Unique crafting', 'Craft the bosses\' own weapons']];
+export const UNLOCKS = [[QUEST3, 'Third daily quest', 'One more quest every day'], [GREENLVL, 'Green thumb', 'Watering a plant also gives 2 cash'], [5, 'Workshop', 'Craft common and uncommon weapons'], [TRADELVL, 'Better traders', 'Rarer weapons for sale in camp'], [8, 'Rare crafting', 'Craft rare weapons'],
+  [CHESTLVL, 'Weapon chest', 'A free basic weapon in camp before every run'], [12, 'Epic crafting', 'Craft epic weapons'], [16, 'Mythic crafting', 'Craft mythic weapons'], [CHESTLVL2, 'Better weapon chest', 'It can hold rare weapons'], [20, 'Legendary crafting', 'Craft legendary weapons'], [25, 'Unique crafting', 'Craft the bosses\' own weapons'],
+  ...Object.values(PETS).flatMap(p => p.looks.map(([n, l], i) => [l, n + ' ' + p.n.split(' ').pop().toLowerCase(), i ? 'A new look for your pet' : 'A new pet that follows you into the dungeon']))].sort((a, b) => a[0] - b[0]);
 export const unlockedBetween = (a, b) => UNLOCKS.filter(u => u[0] > a && u[0] <= b).map(u => u[1]);
 
 /* ---------- daily quests: the same for everyone, new ones around midnight in Sydney ---------- */
