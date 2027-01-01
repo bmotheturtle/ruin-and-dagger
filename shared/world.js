@@ -3,8 +3,10 @@ import { L, TAU, W, free, jolt, later, pick, puff, ri, rnd, roll, say, setLevel,
 import { boom, nextLevel } from './step.js';
 import { RAR, WEAPONS, rollWeapon } from './weapons.js';
 import { CHARS, CIDS, newHero } from './heroes.js';
-import { PARTS } from './meta.js';
+import { PARTS, has } from './meta.js';
 import { addDummy } from './mobs.js';
+import { count } from './heroes.js';
+import { CHESTLVL, CHESTLVL2, GREENLVL, TRADELVL, XP, gain, lvl, thirsty } from './profile.js';
 export const T=16,FL=1,WL=2,LQ=3; /* floor, wall, liquid (walkers can't cross, shots can) */
 const TH=(n,v,f,fa,fl,c1,cl,cd,wf,g1,g2,a1,a2,w,more)=>({n,void:v,f,fa,fl,c:c1,cl,cd,wf,g1,g2,a1,a2,w,...more});
 export const THEMES={
@@ -74,10 +76,10 @@ function planRooms(n){
   const boss=n%5===4,lvl=n%5;
   for(let tries=0;tries<400;tries++){
     const map=new Map(),path=[],put=(x,y,type)=>{const o={gx:x,gy:y,type,doors:[]};map.set(x+','+y,o);return o},link=(a,b)=>{a.doors.push([b.gx-a.gx,b.gy-a.gy]);b.doors.push([a.gx-b.gx,a.gy-b.gy])};
-    let cur=put(0,0,'start');path.push(cur);const types=boss?['boss']:[...Array(ri(2,3)+(n>=5?1:0)).fill('fight'),'exit'];let ok=true;
+    let cur=put(0,0,'start');path.push(cur);const types=boss?[...Array(ri(2,3)).fill('fight'),'boss']:[...Array(ri(2,3)+(n>=5?1:0)).fill('fight'),'exit'];let ok=true;
     for(const t of types){const d=shuffle([...DIRS]).find(([a,b])=>!map.has((cur.gx+a)+','+(cur.gy+b)));if(!d){ok=false;break}const o=put(cur.gx+d[0],cur.gy+d[1],t);link(cur,o);cur=o;path.push(o)}
     if(!ok)continue;
-    const extra=[];if(boss)extra.push(pick(['shop','chest','energy']));else{if(lvl===1||lvl===3||roll()<.18)extra.push('shop');const o=shuffle(['chest','gold','energy','chest']);extra.push(o[0]);if(roll()<.4)extra.push(o[1]===o[0]?'gold':o[1]);if(lvl>0&&roll()<.62)extra.push('elite')} /* elite rooms are dead ends, so they are always optional */
+    const extra=[];if(boss){extra.push('shop',pick(['chest','energy','gold']));if(roll()<.5)extra.push('elite')}else{if(lvl===1||lvl===3||roll()<.18)extra.push('shop');const o=shuffle(['chest','gold','energy','chest']);extra.push(o[0]);if(roll()<.4)extra.push(o[1]===o[0]?'gold':o[1]);if(lvl>0&&roll()<.62)extra.push('elite')} /* elite rooms are dead ends, so they are always optional */
     for(const t of extra){const spots=[];for(const a of path)if(a.type!=='exit'&&a.type!=='boss')for(const[dx,dy]of DIRS)if(!map.has((a.gx+dx)+','+(a.gy+dy)))spots.push([a,a.gx+dx,a.gy+dy]);if(!spots.length){ok=false;break}const[a,x,y]=pick(spots);link(a,put(x,y,t))}
     if(!ok)continue;
     const R=[...map.values()],x0=Math.min(...R.map(q=>q.gx)),y0=Math.min(...R.map(q=>q.gy)),w=Math.max(...R.map(q=>q.gx))-x0+1,h=Math.max(...R.map(q=>q.gy))-y0+1;
@@ -130,7 +132,7 @@ function furnish(q){
 /* ---------- things you can use. kind decides the words here, the picture in the browser and the effect on the server ---------- */
 /* chests: 0 after every fight, 1 in chest rooms, 2 after elite rooms, 3 from bosses, 4 opens only when everyone stands on a plate */
 export const CHESTS=['Chest','Fine chest','Elite chest','Boss chest','Party chest'];
-export const THINGS={chest:{r:26,label:'Chest',verb:'Open'},plate:{r:0},forge:{r:32,label:'Workshop',verb:'Craft'},portal:{r:24,verb:'Go'},table:{r:34,label:'Teleporting table',verb:'Start'},rack:{r:30,label:'Weapon rack',verb:'Browse'},talk:{r:24,label:'Trader',verb:'Talk'},hero:{r:24,verb:'Look'}};
+export const THINGS={chest:{r:26,label:'Chest',verb:'Open'},plate:{r:0},forge:{r:32,label:'Workshop',verb:'Craft'},portal:{r:24,verb:'Go'},table:{r:34,label:'Teleporting table',verb:'Start'},rack:{r:30,label:'Weapon rack',verb:'Browse'},talk:{r:24,label:'Trader',verb:'Talk'},hero:{r:24,verb:'Look'},board:{r:28,label:'Quest board',verb:'Read'},pets:{r:20,label:'Pets',verb:'Look'},stash:{r:28,label:'Weapon chest',verb:'Open'},can:{r:20,label:'Watering can',verb:'Take'},plant:{r:21,label:'Thirsty plant',verb:'Water'},seat:{r:19,label:'Chair',verb:'Sit'}};
 export const thing=o=>({...THINGS[o.kind],...o,...(o.kind==='portal'?{label:L.n===14?'The way out':'To '+stageName(L.n+1)}:o.kind==='hero'?{label:CHARS[o.who].n}:o.kind==='chest'?{label:CHESTS[o.who||0],r:o.who===4?0:26}:{})});
 export const addChest=(x,y,grade=0,from=null)=>addThing({kind:'chest',x,y:y+4,who:grade,from});
 export const humans=()=>W.heroes.filter(h=>!h.bot);
@@ -141,12 +143,12 @@ export function stepPlates(){
   for(const t of P){const was=t.off;t.off=up.some(h=>h.state==='ok'&&Math.hypot(h.x-t.x,(h.y-t.y)*1.2)<11);if(t.off)on++;if(t.off&&!was){W.src=t;sfx('door')}}
   if(up.length&&on>=Math.min(P.length,up.length))openChest(c)}
 function openChest(t){
-  const g=t.who||0,n=L.n,people=Math.max(1,humans().length),held=()=>W.heroes.flatMap(q=>q.slots),out=[];t.off=true;W.src=t;sfx('door');sfx('clear');puff(t.x,t.y-8,20,['#f0c750','#f4f4f0'],90);
-  if(g===0&&roll()<.28)out.push(rollWeapon(n,0,held())); /* the chance never changes, only how rare it is */
-  if(g===1)for(let i=0;i<(people>2?2:1);i++)out.push(rollWeapon(n,.4,[...held(),...out],'uncommon'));
-  if(g===2&&roll()<.75)out.push(rollWeapon(n,.55,held(),'rare'));
+  for(const h of humans())count(h,'chest');const luck=W.heroes.some(h=>has(h,'lucky'))?.25:0;const g=t.who||0,n=L.n,people=Math.max(1,humans().length),held=()=>W.heroes.flatMap(q=>q.slots),out=[];t.off=true;W.src=t;sfx('door');sfx('clear');puff(t.x,t.y-8,20,['#f0c750','#f4f4f0'],90);
+  if(g===0&&roll()<(luck?.45:.28))out.push(rollWeapon(n,luck,held())); /* the chance never changes, only how rare it is */
+  if(g===1)for(let i=0;i<(people>2?2:1);i++)out.push(rollWeapon(n,.4+luck,[...held(),...out],'uncommon'));
+  if(g===2&&roll()<.75)out.push(rollWeapon(n,.55+luck,held(),'rare'));
   if(g===3)for(let i=0;i<people;i++)out.push(roll()<.55?pick(t.from):rollWeapon(n,.6,[...held(),...out],'rare'));
-  if(g===4)for(let i=0;i<people;i++)out.push(rollWeapon(n,.3,[...held(),...out],'uncommon'));
+  if(g===4)for(let i=0;i<people;i++)out.push(rollWeapon(n,.3+luck,[...held(),...out],'uncommon'));
   out.forEach((id,i)=>{addItem({type:'weapon',id,fresh:true,x:t.x+(i-(out.length-1)/2)*30,y:t.y+22});const q=WEAPONS[id].rar;if(q==='legendary'||q==='mythic'||q==='unique')say(RAR[q].n+' weapon!',2)});
   dropCoins(t.x,t.y+8,[ri(2,3),ri(4,6),ri(8,11),ri(9,13),ri(5,8)][g]);for(let i=[3,4,6,6,5][g];i>0;i--)addItem({type:'energy',v:5,x:t.x+rnd(-20,20),y:t.y+rnd(4,18)});
   for(let i=[roll()<.12?1:0,1,ri(1,3),2,1][g];i>0;i--)dropPart(t.x,t.y+8);if(g===3||g===2&&roll()<.35)dropPart(t.x,t.y+8,'core');
@@ -159,19 +161,37 @@ export function useThing(h,t){
   else if(t.kind==='rack')showTo(h,'open','rack');
   else if(t.kind==='talk')tell(h,pick(['Buy here and take it on your run','I only take cash. Coins become cash after a run','New stock after every run']),2.6);
   else if(t.kind==='forge')showTo(h,'open','forge');
-  else if(t.kind==='hero')showTo(h,'open','hero',t.who)}
+  else if(t.kind==='hero')showTo(h,'open','hero',t.who);
+  else if(t.kind==='board')showTo(h,'open','profile','quests');
+  else if(t.kind==='pets')showTo(h,'open','profile','pets');
+  else if(t.kind==='can'){h.can=h.can?0:1;sfx('pick');if(h.can)tell(h,'Look for plants with a water drop',2.4)}
+  else if(t.kind==='plant')water(h,t);
+  else if(t.kind==='stash')freeWeapon(h,t);
+  else if(t.kind==='seat'){if(W.heroes.some(q=>q!==h&&q.sit&&Math.hypot(q.x-t.x,q.y-t.y)<7)){tell(h,'Somebody is sitting there',1.4);return}
+    Object.assign(h,{sit:t.who,x:t.x,y:t.y,vx:0,vy:0,kx:0,ky:0,sw:-1,chg:0,dash:0,rush:0,flip:t.who===2,aim:t.who===2?Math.PI:0});sfx('pick')}}
+function water(h,t){
+  if(!h.can){tell(h,'Take the watering can first',1.8);return}
+  t.off=true;for(const q of humans())if(q.acct){q.acct.garden[t.who]=Date.now();if(q!==h)W.changed?.(q)}
+  puff(t.x,t.y-10,16,['#6cc0ee','#d5f6ff','#3f86d0'],50);sfx('heal');const green=lvl(h.acct)>=GREENLVL;gain(h.acct,XP.water);if(green)h.acct.cash+=2;show('num',t.x,t.y-34,'+'+XP.water+' XP'+(green?', +2 cash':''),'#8fe0f8');count(h,'water');W.changed?.(h)}
+function freeWeapon(h,t){
+  const a=h.acct;if(!a)return;if(lvl(a)<CHESTLVL){tell(h,'Opens at level '+CHESTLVL,1.8);return}
+  if(a.freebie){tell(h,'Empty. It fills up again after a run',2);return}if(a.carry){tell(h,'You already have a weapon to bring',2);return}
+  a.freebie=true;const best=lvl(a)>=CHESTLVL2;a.carry=rollWeapon(0,best?.3:0,[],best&&roll()<.4?'rare':roll()<.5?'uncommon':'common');if(!best&&RAR[WEAPONS[a.carry].rar].price>RAR.uncommon.price)a.carry='gladius';
+  puff(t.x,t.y-12,26,['#f0c750','#f4f4f0'],100);sfx('clear');h.slots[1]=a.carry;tell(h,WEAPONS[a.carry].n+' for your next run',2.4);W.changed?.(h)}
+/* server, in camp: which plants are dry right now. The garden shown is the first player's */
+export function stepGarden(){const a=humans()[0]?.acct;for(const t of L.things)if(t.kind==='plant')t.off=!thirsty(a,t.who)}
 /* what this player has bought for a character */
 export const kitOf=(a,who)=>({lv:a?.ups[who]||0,abi:a?.ab[who]||0,skin:a?.skin[who]||0});
 /* in camp: become the character the account says, with everything bought for them */
 export function dress(h){
-  const who=h.acct.who,changed=h.who!==who||h.skin!==(h.acct.skin[who]||0),o=newHero(who,h.id,false,kitOf(h.acct,who));for(const k of['x','y','aim','flip','god'])o[k]=h[k];o.slots[1]=h.acct.carry||null;Object.assign(h,o);
+  const who=h.acct.who,changed=h.who!==who||h.skin!==(h.acct.skin[who]||0),o=newHero(who,h.id,false,kitOf(h.acct,who));for(const k of['x','y','aim','flip','god','sit','can'])o[k]=h[k];o.slots[1]=h.acct.carry||null;Object.assign(h,o);
   if(changed){W.src=h;puff(h.x,h.y-10,26,['#f0c750','#f4f4f0','#8fe0f8'],90);sfx('clear')}}
 
 /* ---------- lobby ---------- */
 export const CAMP=38.5*T; /* the middle of the camp hall */
 /* solid furniture: how much floor each piece takes up (width, depth) */
-const FURN={hearth:[56,12],chair:[18,9],chair2:[18,9],books:[34,9],potions:[34,9],plant:[10,7],table:[26,9],sofa:[44,10],sacks:[24,9],hay:[28,10],arrows:[11,7],candles:[8,6],furnace:[52,14],anvil:[18,9],bench:[54,11],grind:[18,8],quench:[18,10],coal:[26,8],ingots:[26,8],parts:[38,9]};
-const LOWF=new Set(['chair','chair2','plant','table','sofa','sacks','hay','arrows','candles','anvil','bench','grind','quench','coal','ingots']); /* shots fly over these */
+const FURN={hearth:[56,12],chairL:[20,10],chairR:[20,10],board:[34,8],stash:[24,11],fern:[10,7],rose:[10,7],tulip:[10,7],daisy:[10,7],planter:[34,8],books:[34,9],potions:[34,9],plant:[10,7],table:[26,9],sofa:[44,10],sacks:[24,9],hay:[28,10],arrows:[11,7],candles:[8,6],furnace:[52,14],anvil:[18,9],bench:[54,11],grind:[18,8],quench:[18,10],coal:[26,8],ingots:[26,8],parts:[38,9]};
+const LOWF=new Set(['chairL','chairR','stash','fern','rose','tulip','daisy','planter','plant','table','sofa','sacks','hay','arrows','candles','anvil','bench','grind','quench','coal','ingots']); /* shots fly over these */
 export function makeLobby(){
   blankLevel(76,44,'lobby','lobby',0,1);
   const R=(type,x0,y0,x1,y1,n)=>({type,x0,y0,x1,y1,n}),rooms=[R('hall',29,9,47,19,'Camp'),R('train',9,9,22,19,'Training room'),R('trade',54,9,67,18,'Trading grounds'),R('heroes',29,25,47,32,'Hall of heroes'),R('forge',53,24,67,33,'Workshop')];
@@ -179,29 +199,33 @@ export function makeLobby(){
   for(const q of[...rooms,...L.halls])carve(q.x0,q.y0,q.x1,q.y1);walls();
   L.rooms=rooms.map(q=>({...q,cx:(q.x0+q.x1)/2,cy:(q.y0+q.y1)/2,state:2,seen:true}));
   /* x: the middle, y: the foot, both in tiles */
-  const put=(k,x,y)=>{const[w,h]=FURN[k];addProp({kind:'furn',k,x:Math.round(x*T-w/2),y:Math.round(y*T-h),w,h,low:LOWF.has(k)})},fire=(x,y)=>place('fire',x,y);
-  L.deco=[{k:'cat',x:36.1*T,y:13.1*T},{k:'lantern',x:60.5*T,y:15*T},{k:'lantern',x:63*T,y:29.4*T},{k:'lantern',x:44*T,y:16.2*T}].map(d=>({...d,x:Math.round(d.x),y:Math.round(d.y)}));
+  const put=(k,x,y)=>{const[w,h]=FURN[k];return addProp({kind:'furn',k,x:Math.round(x*T-w/2),y:Math.round(y*T-h),w,h,low:LOWF.has(k)})},fire=(x,y)=>place('fire',x,y);
+  let pots=0;const grow=(k,x,y)=>{const p=put(k,x,y);p.pot=pots;addThing({kind:'plant',who:pots++,x:p.x+p.w/2,y:p.y+3})},
+    seat=(k,x,y)=>{const p=put(k,x,y);if(k==='sofa')for(const d of[-9,9])addThing({kind:'seat',who:4,x:p.x+p.w/2+d,y:p.y+p.h+.5});else addThing({kind:'seat',who:k==='chairL'?1:2,x:p.x+p.w/2+(k==='chairL'?2:-2),y:p.y+p.h+.5})};
+  L.deco=[{k:'cat',x:33.3*T,y:12.2*T},{k:'lantern',x:60.5*T,y:15*T},{k:'lantern',x:63*T,y:29.4*T},{k:'lantern',x:41.6*T,y:18*T}].map(d=>({...d,x:Math.round(d.x),y:Math.round(d.y)}));
   /* camp: a hearth with chairs round it, books, a sofa, and the teleporting table */
-  put('hearth',33,10.5);put('chair',30.6,13.4);put('chair2',35.9,14.9);put('table',30.8,15.6);put('books',45.3,9.9);put('books',43,9.9);put('plant',47.4,10.4);put('plant',29.6,19.8);put('plant',47.4,19.8);put('sofa',44.3,19.5);put('table',44.3,17.6);put('candles',29.5,10.2);
+  put('hearth',33,10.5);seat('chairL',30.7,14.2);seat('chairR',35.8,14.2);put('table',33.25,14.9);put('board',41.9,9.9);put('books',44.4,9.9);put('books',46.7,9.9);grow('plant',29.6,19.8);grow('plant',47.4,19.8);seat('sofa',44.3,14);put('table',44.3,16.3);put('candles',29.5,10.2);
+  grow('planter',44.3,19.8);grow('daisy',31.5,19.8);grow('rose',47.4,18.1);grow('tulip',29.5,12);put('stash',30.1,17.9);
+  addThing({kind:'board',x:41.9*T,y:10.9*T});addThing({kind:'pets',x:33.3*T,y:12.5*T});addThing({kind:'stash',x:30.1*T,y:18.4*T});addThing({kind:'can',x:47*T,y:12.2*T});
   addProp({kind:'table',x:CAMP-22,y:9.9*T,w:44,h:16,low:true});addThing({kind:'table',x:CAMP,y:9.9*T+22});
   /* training room */
-  put('hay',10.2,19.6);put('hay',12.2,19.9);put('arrows',20.6,19.6);put('arrows',21.6,19.9);put('hay',21.6,10.3);put('plant',9.6,10.2);fire(10,9);fire(20,9);addThing({kind:'rack',x:15.8*T,y:18.6*T});
+  put('hay',10.2,19.6);put('hay',12.2,19.9);put('arrows',20.6,19.6);put('arrows',21.6,19.9);put('hay',21.6,10.3);grow('plant',9.6,10.2);grow('daisy',22.4,12.8);fire(10,9);fire(20,9);addThing({kind:'rack',x:15.8*T,y:18.6*T});
   /* trading grounds */
   addProp({kind:'counter',x:61*T-30,y:11*T,w:60,h:10,low:true});L.keeper={x:61*T,y:11*T-2};addThing({kind:'talk',x:61*T,y:12*T+8});
-  put('potions',56.4,9.9);put('potions',65.5,9.9);put('sacks',55.2,18.5);put('sacks',66.6,13);put('plant',67.3,10.4);put('candles',54.6,10.4);place('crate',66,17).hp=0;place('crate',67,17).hp=0;place('crate',67,16).hp=0;place('barrel',54,16).hp=0;
+  put('potions',56.4,9.9);put('potions',65.5,9.9);put('sacks',55.2,18.5);put('sacks',66.6,13);grow('fern',67.3,10.4);grow('tulip',54.5,12.8);put('candles',54.6,10.4);place('crate',66,17).hp=0;place('crate',67,17).hp=0;place('crate',67,16).hp=0;place('barrel',54,16).hp=0;
   /* hall of heroes */
-  fire(29,25);fire(47,25);put('candles',35.3,25.9);put('candles',41.7,25.9);put('plant',29.7,32.8);put('plant',47.3,32.8);put('sofa',38.5,32.8);
+  fire(29,25);fire(47,25);put('candles',35.3,25.9);put('candles',41.7,25.9);grow('plant',29.7,32.8);grow('fern',47.3,32.8);grow('rose',33.2,32.8);grow('tulip',43.8,32.8);seat('chairL',36.4,32.6);seat('chairR',40.6,32.6);put('table',38.5,32.8);
   CIDS.forEach((who,i)=>addThing({kind:'hero',who,x:(32+i*3.25)*T,y:28*T+4}));
   /* workshop */
-  put('furnace',58.4,25.9);addThing({kind:'forge',x:60.6*T,y:28*T+4});put('anvil',62.2,27);put('bench',65.6,26.6);put('quench',55.2,27.2);put('coal',54.6,24.95);put('parts',66.2,33.7);put('ingots',62.6,33.6);put('grind',54.2,33.4);put('ingots',56.6,33.8);put('sacks',67,29.4);
+  put('furnace',58.4,25.9);addThing({kind:'forge',x:60.6*T,y:28*T+4});put('anvil',62.2,27);put('bench',65.6,26.6);put('quench',55.2,27.2);put('coal',54.6,24.95);put('parts',66.2,33.7);put('ingots',62.6,33.6);put('grind',54.2,33.4);put('ingots',56.6,33.8);put('sacks',67,29.4);grow('daisy',53.5,32);
   /* what lies on the floor and hangs on the walls: only the picture uses these */
-  L.rugs=[['oval',33.2*T,14.2*T,52,28,[[0,'#4a1f2c'],[2,'#b9655c'],[4,'#702f3a'],[12,'#cda250'],[13,'#702f3a'],[20,'#95434a']]],['',CAMP-22,12.2*T,44,92,'RD'],['',42.3*T,15.4*T,66,46,'BL'],['',57*T,14.6*T,8*T,40,'GN'],['',30.6*T,29.2*T,15.8*T,36,'PU'],['',59.4*T,30*T,70,32,'RD']];
+  L.rugs=[['oval',33.2*T,14.2*T,52,28,[[0,'#4a1f2c'],[2,'#b9655c'],[4,'#702f3a'],[12,'#cda250'],[13,'#702f3a'],[20,'#95434a']]],['',CAMP-22,12.2*T,44,92,'RD'],['',41.9*T,12.9*T,78,64,'BL'],['',57*T,14.6*T,8*T,40,'GN'],['',30.6*T,29.2*T,15.8*T,36,'PU'],['',59.4*T,30*T,70,32,'RD']];
   L.rings=[8,12.5,17].map(x=>[Math.round((x+3.3)*T),12.6*T+4]);L.soot=[[58.4*T,27*T],[62.2*T,27.2*T]];
-  L.wall=[['window',40.9*T,9*T],['lights',29.2*T,9*T,1],['lights',35.2*T,9*T,1],['painting',36*T,9*T],['shields',12.8*T,9*T],['window',15.8*T,9*T],['shields',18.8*T,9*T],['lights',57.8*T,9*T,3],['window',59*T,9*T],['window',63.2*T,9*T],...CIDS.map((_,i)=>i===2?null:['banner',(32+i*3.25)*T,25*T,[0,5,2,3,1][i]]).filter(Boolean),['tools',65.2*T,24*T],['plan',61.6*T,24*T],['window',55*T,24*T]];
+  L.wall=[['lights',29.2*T,9*T,1],['lights',35.2*T,9*T,1],['painting',36*T,9*T],['shields',12.8*T,9*T],['window',15.8*T,9*T],['shields',18.8*T,9*T],['lights',57.8*T,9*T,3],['window',59*T,9*T],['window',63.2*T,9*T],...CIDS.map((_,i)=>i===2?null:['banner',(32+i*3.25)*T,25*T,[0,5,2,3,1][i]]).filter(Boolean),['tools',65.2*T,24*T],['plan',61.6*T,24*T],['window',55*T,24*T]];
   L.lights=[[33*T,10*T,120],[CAMP,10.4*T,85],[44*T,14*T,110],[31*T,17*T,70],[10.5*T,9.5*T,105],[20.5*T,9.5*T,105],[15.8*T,17*T,95],[60.5*T,12.4*T,130],[55*T,11*T,70],[66*T,12*T,70],[60.5*T,18*T,70],[29.5*T,25.5*T,90],[47.5*T,25.5*T,90],[CAMP,27*T,100],[58*T,25.5*T,120],[63*T,27*T,110],[60*T,32*T,80],[25.5*T,15*T,40],[50.5*T,15*T,40],[CAMP,22*T,40],[50*T,29*T,40]];
   if(W.server){
     if(!W.trade.length)restock();
     W.trade.forEach((q,i)=>{if(q)addItem({type:'weapon',id:q.id,price:q.price,cash:true,bank:i,x:[57,59.7,62.4,65][i]*T,y:16.2*T})});
     for(const x of[8,12.5,17])addDummy((x+3.3)*T,12.8*T,x===12.5)}
   L.start={x:CAMP,y:16.4*T};return L}
-function restock(){const used=[];W.trade=[0,1,2,3].map(i=>{const id=rollWeapon(3+i,.1*i,used);used.push(id);return{id,price:Math.round(RAR[WEAPONS[id].rar].price*rnd(1.1,1.5))}})}
+function restock(){const used=[],more=W.heroes.some(h=>lvl(h.acct)>=TRADELVL)?4:0;W.trade=[0,1,2,3].map(i=>{const id=rollWeapon(3+i+more,.1*i,used);used.push(id);return{id,price:Math.round(RAR[WEAPONS[id].rar].price*rnd(1.1,1.5))}})}

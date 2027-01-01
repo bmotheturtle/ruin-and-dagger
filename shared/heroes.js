@@ -3,6 +3,7 @@ import { GAPW, L, TAU, W, angDiff, clamp, dist, feel, free, jolt, later, num, pu
 import { FL, T, addItem, blocked, moveBody, propsNear, useThing } from './world.js';
 import { RAR, WEAPONS, afford, attack, chainBolt, shotFrom, swing, view } from './weapons.js';
 import { PASSIVE, START2, has } from './meta.js';
+import { tally } from './profile.js';
 import { pop } from './step.js';
 import { clearFoes, hitMob } from './mobs.js';
 export const abPow=()=>1+.16*(L&&L.n>0?L.n:0); /* abilities grow with depth so they stay useful */
@@ -49,16 +50,16 @@ export const CIDS=Object.keys(CHARS);
 /* o: what this player has bought for the character: lv upgrades, abi which ability, skin */
 export const newHero=(who,id=0,bot=false,o={})=>{
   const C=CHARS[who],lv=o.lv||0,hp=C.hp+(lv>0?1:0),sh=C.sh+(lv>1?1:0),en=C.en+(lv>2?20:0);
-  return{id,who,C,bot,lv,abi:o.abi||0,skin:o.skin||0,bf:lv>5?[PASSIVE[who]]:[],x:0,y:0,max:hp,hp,maxSh:sh,sh,maxEn:en,en,inv:0,quiet:9,fl:0,kx:0,ky:0,vx:0,vy:0,mv:[0,0],aim:0,aimD:0,flip:false,walk:0,moving:false,slots:[lv>6?START2[who]:C.start,null],cur:0,cd:0,sw:-1,swT:.3,side:1,fired:false,shotN:0,kick:0,acd:0,ready:0,dash:0,rush:0,dx:0,dy:0,chg:0,pw:1,veil:0,sting:false,state:'ok',st:0,second:true,rev:0,revBy:0,buff:0,bonus:0,healT:0,slow:0,rate:1,dmul:1,gold:0,god:false,offer:null,seq:0,lag:0,struck:null,cut:null,think:0,side2:1}};
+  return{id,who,C,bot,lv,abi:o.abi||0,skin:o.skin||0,bf:lv>5?[PASSIVE[who]]:[],x:0,y:0,max:hp,hp,maxSh:sh,sh,maxEn:en,en,inv:0,quiet:9,fl:0,kx:0,ky:0,vx:0,vy:0,mv:[0,0],aim:0,aimD:0,flip:false,walk:0,moving:false,slots:[lv>6?START2[who]:C.start,null],cur:0,cd:0,sw:-1,swT:.3,side:1,fired:false,shotN:0,kick:0,acd:0,ready:0,dash:0,rush:0,dx:0,dy:0,chg:0,pw:1,veil:0,sting:false,state:'ok',st:0,second:true,rev:0,revBy:0,buff:0,bonus:0,healT:0,slow:0,rate:1,dmul:1,gold:0,god:false,offer:null,sit:0,can:0,atkN:0,seq:0,lag:0,struck:null,cut:null,think:0,side2:1}};
 /* what your own browser needs to carry on from the server's version of you */
-export const OWN='who lv abi skin bf x y max hp maxSh sh maxEn en inv quiet fl kx ky vx vy mv aim aimD flip walk moving slots cur cd sw swT side fired shotN kick acd ready dash rush dx dy chg pw veil state st second rev revBy buff bonus slow rate dmul gold god offer'.split(' ');
+export const OWN='who lv abi skin bf x y max hp maxSh sh maxEn en inv quiet fl kx ky vx vy mv aim aimD flip walk moving slots cur cd sw swT side fired shotN kick acd ready dash rush dx dy chg pw veil state st second rev revBy buff bonus slow rate dmul gold god offer sit can atkN'.split(' ');
 export const STATES=['ok','kneel','down','poof'];
 export const freeEnergy=h=>L.kind==='lobby'||h.god;
 
 const SHIELD_WAIT=6,SHIELD_RATE=.5;
 export function hurt(h,d,a,contact){
   if(W.client||h.inv>0||h.dash>0||h.state!=='ok'||W.over||h.god||(contact&&(h.rush>0||h.veil>0||has(h,'steady'))))return false;
-  return free(()=>{W.src=h;h.inv=.9;h.quiet=0;h.fl=.12;h.kx=Math.cos(a)*130;h.ky=Math.sin(a)*130;showTo(h,'shake',3);sfx('hurt');h.chg=0;const plate=has(h,'plate')&&h.sh>=1;
+  return free(()=>{W.src=h;h.inv=has(h,'skin')?1.6:.9;h.quiet=0;h.fl=.12;h.kx=Math.cos(a)*130;h.ky=Math.sin(a)*130;showTo(h,'shake',3);sfx('hurt');h.chg=0;const plate=has(h,'plate')&&h.sh>=1;
     for(let i=0;i<d;i++){
       if(h.bonus>0){h.bonus--;puff(h.x,h.y-10,7,['#f0c750','#f4f4f0'])}
       else if(h.sh>=1){h.sh-=1;puff(h.x,h.y-10,7,['#a3abbc','#f4f4f0'])}
@@ -66,6 +67,7 @@ export function hurt(h,d,a,contact){
       else{h.sh=0;h.hp-=1;puff(h.x,h.y-10,8,['#d8404a','#ff9aa5'])}
     }
     if(has(h,'nova')){spawn('ringFx',{x:h.x,y:h.y-4,R:8,max:60,v:240,col:'#ffd34d'});for(const m of close(h.x,h.y,58))hitMob(m,5*abPow(),Math.atan2(m.y-h.y,m.x-h.x),320,h)}
+    if(h.hp<=0&&has(h,'chance')&&h.luck!==W.levelNo){h.luck=W.levelNo;h.hp=1;h.inv=1.8;puff(h.x,h.y-10,24,['#f0c750','#f4f4f0'],110);num(h.x,h.y-32,'One more chance','#f0c750');sfx('clear')}
     if(h.hp<=0)fall(h);return true})}
 function fall(h){
   h.hp=0;h.st=0;h.dash=h.rush=0;h.sw=-1;h.vx=h.vy=0;h.moving=false;h.chg=0;h.veil=0;sfx('down');
@@ -79,6 +81,8 @@ function getUp(h,hp,sh){
   h.state='ok';h.hp=hp;h.sh=sh;h.inv=2;h.rev=0;W.src=h;showTo(h,'shake',3);sfx('clear');puff(h.x,h.y-8,30,['#f0c750','#f4f4f0','#f0953e'],130);spawn('ringFx',{x:h.x,y:h.y-4,R:8,max:75,v:200,col:'#f0c750'});
   for(const m of W.mobs){const a=Math.atan2(m.y-h.y,m.x-h.x),d=dist(m,h);if(d<75&&!m.boss){m.kx+=Math.cos(a)*230;m.ky+=Math.sin(a)*230}}
 }
+/* off the chair, on to the floor in front of it. sit: 1 faces right, 2 left, 3 away, 4 towards you */
+function standUp(h){const d=h.sit;h.sit=0;const[a,b]=[[0,0],[15,3],[-15,3],[0,-14],[0,12]][d]||[0,0];if(!blocked(h.x+a,h.y+b,5,3)){h.x+=a;h.y+=b}}
 export const canSee=(a,x,y)=>{const dx=x-a.x,dy=y-a.y,n=Math.ceil(Math.hypot(dx,dy)/7);for(let i=1;i<n;i++)if(blocked(a.x+dx*i/n,a.y+dy*i/n,1,1,1))return false;return true};
 export function findTarget(h,max){
   let b=null,q=1e9;for(const m of W.mobs){if(m.dead||m.under)continue;const d=dist(m,h);if(d>max)continue;const s=d+(canSee(h,m.x,m.y)?0:300);if(s<q){q=s;b=m}}
@@ -90,14 +94,16 @@ function takeWeapon(h,id,x,y){
   if(free>=0){h.slots[free]=id;h.cur=free}else{old=h.slots[h.cur];h.slots[h.cur]=id}
   if(old&&L.kind!=='lobby')addItem({type:'weapon',id:old,x,y});
   h.sw=-1;h.chg=0;h.cd=.15;h.side=1;const w=WEAPONS[id];num(h.x,h.y-32,w.n,RAR[w.rar].c);puff(h.x,h.y-8,8,['#f0c750','#f4f4f0']);sfx('pick')}
+/* server: something a daily quest may be counting */
+export function count(h,k,n=1,kind){if(!W.server||h.bot||!h.acct)return;const s=tally(h.acct,k,n,kind);if(!s)return;h.news=true;free(()=>tell(h,'Quest done: '+s,2.8))}
 /* server only */
 function interact(h){
-  if(h.state!=='ok')return;const it=nearItem(h);if(!it)return;W.src=h;
+  if(h.state!=='ok')return;if(h.sit){standUp(h);return}const it=nearItem(h);if(!it)return;W.src=h;
   if(it.kind){useThing(h,it);return}
   if(it.bank!=null){ /* camp: paid with cash, kept for the next run */
     if(!h.acct||h.acct.cash<it.price){tell(h,'Not enough cash',1.2);return}h.acct.cash-=it.price;h.acct.carry=it.id;sfx('coin');W.trade[it.bank]=null;tell(h,'Yours for the next run',1.6);h.slots[1]=null;W.changed?.(h)
   }else if(it.price){const cost=priceFor(h,it.price);if(h.gold<cost){tell(h,'Not enough coins',1.2);return}h.gold-=cost;sfx('coin')}
-  if(it.fresh&&it.type==='weapon'&&h.haul)h.haul.found[it.id]=(h.haul.found[it.id]||0)+1; /* counts towards being able to craft it */
+  if(it.fresh&&it.type==='weapon'&&h.haul){h.haul.found[it.id]=(h.haul.found[it.id]||0)+1;count(h,'find')} /* counts towards being able to craft it */
   W.items.splice(W.items.indexOf(it),1);
   if(it.type==='weapon')takeWeapon(h,it.id,it.x,it.y);else drink(h,it.type)
 }
@@ -110,11 +116,13 @@ export function updateHero(h,dt,inp){
   h.inv-=dt;h.fl-=dt;h.quiet+=dt;h.ready-=dt;h.kick=Math.max(0,h.kick-dt*26);
   const drag=Math.pow(.0015,dt);h.kx*=drag;h.ky*=drag;
   if(h.buff>0&&(h.buff-=dt)<=0){h.buff=0;h.bonus=0}h.rate=(h.buff>0?1.35:1)*(has(h,'haste')?1.15:1);if(h.veil>0)h.veil=Math.max(0,h.veil-dt);
+  if(h.state==='ok'&&h.sit){ /* resting on a chair: walking, attacking or using an ability gets you up */
+    if(Math.hypot(inp.x,inp.y)>.1||inp.fire||inp.ab)standUp(h);else{h.mv=[0,0];h.moving=false;h.vx=h.vy=h.kx=h.ky=0;h.walk=0;h.sw=-1;h.chg=0;if(inp.grab&&W.server)free(()=>interact(h));W.actor=0;return}}
   if(h.state==='ok'){
     if(h.acd>0&&(h.acd-=dt)<=0)h.ready=.25;
     h.cd-=dt*h.rate;h.mv=[inp.x,inp.y];const mag=Math.hypot(inp.x,inp.y);h.moving=mag>.1;h.aimD=inp.d;
     if(inp.swap){h.chg=0;if(h.slots[1-h.cur]){h.sw=-1;h.cur=1-h.cur;h.cd=Math.max(h.cd*.5,.12);h.side=1;const w=WEAPONS[h.slots[h.cur]];feel('num',h.x,h.y-32,w.n,RAR[w.rar].c);feel('sfx','click',1,h.x,h.y)}else feel('say','Your second slot is empty',1.2)}
-    if(inp.grab&&W.server)free(()=>interact(h));
+    if(inp.grab&&W.server){free(()=>interact(h));if(h.sit){W.actor=0;return}}
     const sp=h.C.spd*(h.buff>0?1.3:1)*(h.slow>0?.55:1)*(has(h,'swift')?1.12:1)*(h.veil>0&&h.lv>4?1.25:1)*(h.chg>0?.75:1);if(h.slow>0)h.slow-=dt;
     const g=1-Math.exp(-20*dt);h.vx+=(inp.x*sp-h.vx)*g;h.vy+=(inp.y*sp-h.vy)*g;
     if(h.dash>0){
@@ -131,7 +139,7 @@ export function updateHero(h,dt,inp){
     else if(inp.fire){if(h.cd<=0&&h.sw<0&&h.rush<=0&&(h.chg>0||afford(h,w))){const q=h.chg;h.chg=Math.min(1,q+dt*h.rate*(has(h,'draw')?1.45:1)/w.charge);if(q<1&&h.chg>=1)feel('sfx','click',1.4,h.x,h.y)}}
     else if(h.chg>0){const q=h.chg;h.chg=0;if(q>.1)attack(h,q)} /* let go: fire */
     if(h.sw>=0)swing(h,dt);
-    if(inp.ab&&h.acd<=0&&h.dash<=0&&h.rush<=0){const A=abOf(h);h.acd=abWait(h);h.chg=0;if(A.mine)A.use(h);else if(W.server)free(()=>A.use(h))}
+    if(inp.ab&&h.acd<=0&&h.dash<=0&&h.rush<=0){const A=abOf(h);h.acd=abWait(h);h.chg=0;if(has(h,'tail'))h.buff=Math.max(h.buff,2);if(W.server)count(h,'ability');if(A.mine)A.use(h);else if(W.server)free(()=>A.use(h))}
     if(W.server)free(()=>{const f=W.heroes.find(q=>q!==h&&q.state==='down'&&dist(q,h)<24); /* reviving */
       if(f){f.rev+=dt/2.4;f.revBy=.2;if(f.rev>=1){getUp(f,Math.ceil(f.max/2),1);for(const q of W.heroes)tell(q,q===f?'Back in the fight':nameOf(f)+' is back up',1.6)}}});
   }else{

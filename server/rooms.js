@@ -4,7 +4,7 @@ import { World } from './world.js';
 import { MAX_PARTY } from '../shared/state.js';
 import { readInput } from '../shared/input.js';
 import { CIDS } from '../shared/heroes.js';
-import { viewAccount } from '../shared/meta.js';
+import { buy, viewAccount } from '../shared/meta.js';
 
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', GRACE = 60e3, MAX_ROOMS = 50, SEND_EVERY = 2;
 
@@ -67,11 +67,11 @@ export class Rooms {
       case 'go': // off on a run, from the teleporting table
         if (m.helper != null && !CIDS.includes(m.helper)) return false;
         if (!p || room.paused || room.world.run || !room.world.nearTable(p.id)) return;
-        if (room.world.start(m.helper, m.bad)) for (const q of room.players.values()) q.saved = false;
+        if (room.world.start(m.helper, m.bad === true && room.world.hero(p.id).acct.wins > 0)) for (const q of room.players.values()) q.saved = false;
         return;
       case 'camp': if (p && room.world.run && (room.result || room.solo)) this.toCamp(room); return;
       case 'try': if (typeof m.w !== 'string') return false; if (p) room.world.tryWeapon(p.id, m.w); return;
-      case 'buy': { if (typeof m.k !== 'string') return false; if (!p) return; const no = room.world.purchase(p.id, m); if (no) say(no); return }
+      case 'buy': { if (typeof m.k !== 'string') return false; if (!p) { if (m.k === 'quest' || m.k === 'pet') { const a = this.store.kept(user.id), e = buy(a, m); if (e) return say(e); this.store.keep(user.id, a); ws.send(JSON.stringify({ t: 'acct', a: viewAccount(a) })) } return } const no = room.world.purchase(p.id, m); if (no) say(no); return }
       case 'buff': if (!Number.isInteger(m.i) || m.i < 0 || m.i > 2) return false; if (p) room.world.pickBuff(p.id, m.i); return;
       case 'pause': if (p && room.solo) { room.paused = m.on === true; room.world.resetQueue(p.id) } return;
       case 'ping': if (!Number.isSafeInteger(m.n)) return false; ws.send(JSON.stringify({ t: 'pong', n: m.n })); return;

@@ -5,9 +5,10 @@ import { B, press } from '../shared/input.js';
 import { CIDS, OWN, STATES, newHero, updateHero, botInput } from '../shared/heroes.js';
 import { WEAPONS, WIDS } from '../shared/weapons.js';
 import { BUFFLEVELS, buy, cashIn, giveBuff } from '../shared/meta.js';
-import { THEMES, dress, kitOf } from '../shared/world.js';
+import { THEMES, dress, kitOf, stepGarden } from '../shared/world.js';
+import { lvl, unlockedBetween } from '../shared/profile.js';
 import { KINDS, addMob, updateMob } from '../shared/mobs.js';
-import { enter, newHaul, offerFor, outfit, stepItems, stepPicking, stepRooms, stepShots, stepThings, stepTimers, startRun, takeBuff, toCamp, spotFor } from '../shared/step.js';
+import { enter, newHaul, offerFor, outfit, stepItems, stepPicking, stepRooms, stepShots, stepThings, stepTimers, startRun, stepFriends, takeBuff, PETIDS, toCamp, spotFor } from '../shared/step.js';
 
 const r2 = v => Math.round(v * 100) / 100, r1 = v => Math.round(v * 10) / 10;
 const REWIND = 15;               // most ticks (a quarter second) a hit may be judged in the past
@@ -29,8 +30,8 @@ export class World {
   /* keep coins and parts earned since the level began, so a restart, a dropped connection or quitting never costs money.
      Whatever was spent this level is given back, because the level starts again without the thing that was bought. */
   saveMoney(h) {
-    const o = h.acct?.run; if (h.bot || !this.run || this.over || !o || o.rid !== this.run.rid) return;
-    const gold = Math.max(o.gold, h.gold), parts = JSON.stringify(h.haul.parts); if (gold === o.gold && parts === JSON.stringify(o.haul.parts)) return;
+    const o = h.acct?.run; if (h.bot || !this.run || this.over || !o || o.rid !== this.run.rid) return; const news = h.news; h.news = false; // quest progress
+    const gold = Math.max(o.gold, h.gold), parts = JSON.stringify(h.haul.parts); if (gold === o.gold && parts === JSON.stringify(o.haul.parts)) { if (news || h.qs !== JSON.stringify(h.acct.quests)) { h.qs = JSON.stringify(h.acct.quests); this.changed(h) } return }
     Object.assign(o, { gold, earned: h.earned, kills: h.kills, secs: h.secs }); o.haul.parts = JSON.parse(parts); this.changed(h);
   }
   hero(id) { return this.heroes.find(h => h.id === id) }
@@ -79,7 +80,7 @@ export class World {
   /* this player's run is over: win, lost or left */
   finish(id, result) {
     const h = this.hero(id); if (!h || !this.run) return null; const n = this.run.n;
-    const got = { ...cashIn(h.acct, { gold: h.gold, haul: h.haul, n, bad: this.run.bad }, result === 'win'), earned: h.earned, kills: h.kills, level: n, who: h.who, bad: !!this.run.bad, seconds: Math.round(h.secs) };
+    const got = { ...cashIn(h.acct, { gold: h.gold, haul: h.haul, n, bad: this.run.bad, kills: h.kills }, result === 'win'), earned: h.earned, kills: h.kills, level: n, who: h.who, bad: !!this.run.bad, seconds: Math.round(h.secs) };
     this.changed(h); this.on.ended?.(id, got, result); return got;
   }
   nearTable(id) { use(this); const h = this.hero(id), t = L.things.find(q => q.kind === 'table'); return !!h && !!t && dist(h, t) < 70 }
@@ -87,8 +88,10 @@ export class World {
   /* the camp's shops. Returns why not, or null */
   purchase(id, m) {
     use(this); const h = this.hero(id); if (this.run || !h) return 'You can only do that in camp.';
-    const no = buy(h.acct, m); if (no) return no; free(() => dress(h)); this.changed(h); return null;
+    const was = lvl(h.acct), no = buy(h.acct, m); if (no) return no; if (m.k === 'quest' || m.k === 'pet') { this.grew(h, was); this.changed(h); return null }
+    free(() => dress(h)); this.grew(h, was); this.changed(h); return null;
   }
+  grew(h, was) { const now = lvl(h.acct); if (now > was) { const l = unlockedBetween(was, now); tell(h, 'Level ' + now + '!' + (l.length ? ' New: ' + l.join(', ') : ''), 4) } }
   pickBuff(id, i) { use(this); const h = this.hero(id); if (h?.offer && this.picking > 0) free(() => takeBuff(h, i)) }
 
   /* ---------- input: one step per hero per tick, whatever the client sends ---------- */
@@ -133,17 +136,18 @@ export class World {
     this.marks = this.marks.filter(m => m.t > 0);
     for (const m of [...this.mobs]) if (!m.dead) { updateMob(m, DT); m.past.push({ x: m.x, y: m.y, z: m.z }); if (m.past.length > REWIND + 2) m.past.shift(); m.at = this.tick }
     this.mobs = this.mobs.filter(m => !m.dead);
-    stepShots(DT); stepThings(DT); stepItems(DT);
+    stepShots(DT); stepThings(DT); stepFriends(DT); stepItems(DT); if (!this.run && this.tick % 60 === 1) stepGarden();
     this.mobs = this.mobs.filter(m => !m.dead); this.actor = 0;
   }
 
   /* ---------- what clients see ---------- */
   shared() {
     const o = {
-      p: this.heroes.map(h => [h.id, r2(h.x), r2(h.y), r2(h.aim), (h.flip ? 1 : 0) | (h.moving ? 2 : 0) | (h.bot ? 4 : 0), r2(h.walk), STATES.indexOf(h.state), r2(h.st), r2(h.sw), r2(h.swT), h.side, r1(h.kick), r2(h.inv), r2(h.fl), r2(h.dash), r2(h.rush), r2(h.dx), r2(h.dy), r1(h.buff), h.bonus, r2(h.rev), CIDS.indexOf(h.who), WIDS.indexOf(h.slots[h.cur]), h.hp, h.max, r1(h.sh), h.maxSh, r2(h.chg), h.veil > 0 ? 1 : 0, h.skin]),
+      p: this.heroes.map(h => [h.id, r2(h.x), r2(h.y), r2(h.aim), (h.flip ? 1 : 0) | (h.moving ? 2 : 0) | (h.bot ? 4 : 0) | (h.sit || 0) << 3 | (h.can ? 64 : 0) | (h.bf.includes('orbit') ? 128 : 0), r2(h.walk), STATES.indexOf(h.state), r2(h.st), r2(h.sw), r2(h.swT), h.side, r1(h.kick), r2(h.inv), r2(h.fl), r2(h.dash), r2(h.rush), r2(h.dx), r2(h.dy), r1(h.buff), h.bonus, r2(h.rev), CIDS.indexOf(h.who), WIDS.indexOf(h.slots[h.cur]), h.hp, h.max, r1(h.sh), h.maxSh, r2(h.chg), h.veil > 0 ? 1 : 0, h.skin]),
       m: this.mobs.map(m => [m.id, m.boss ? m.kind : KINDS.indexOf(m.kind), r2(m.x), r2(m.y), r1(m.z), r1(m.hp), m.max, (m.hop ? 1 : 0) | (m.face < 0 ? 2 : 0) | (m.safe ? 4 : 0) | (m.rage ? 8 : 0) | (m.gen ? 16 : 0) | (m.shake > 0 ? 32 : 0) | (m.burn > 0 ? 64 : 0) | (m.poison > 0 ? 128 : 0) | (m.slow > 0 ? 256 : 0) | (m.stun > 0 ? 512 : 0) | m.el << 10 | (m.under ? 4096 : 0) | (m.stone ? 8192 : 0) | (m.arm > 0 ? 16384 : 0) | (m.spinT > 0 || m.shotsLeft > 0 ? 32768 : 0), Math.round((m.step || 0) % 420), r2(m.act || 0), r2(m.M.front ? m.look ?? 0 : m.t), m.log?.length > 1 ? Math.round(m.log.reduce((n, q) => n + q[1], 0) / clamp(this.time - m.log[0][0], .6, 3)) : 0]),
     };
     if (this.turrets.length) o.u = this.turrets.map(t => [t.id, r1(t.x), r1(t.y), r1(Math.max(0, t.hp)), t.max, r2(t.aim), t.fl > 0 ? 1 : 0, r2(t.up)]);
+    if (this.pets.length) o.c = this.pets.map(p => [p.own.id, PETIDS.indexOf(p.kind), r1(p.x), r1(p.y), p.face, p.go]);
     const home = this.shots.filter(s => s.foe && s.home); if (home.length) o.h = home.map(s => [s.id, r1(s.x), r1(s.y), r1(s.vx), r1(s.vy)]);
     return o;
   }

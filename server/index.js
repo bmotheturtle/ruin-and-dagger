@@ -17,7 +17,7 @@ const root = fileURLToPath(new URL('..', import.meta.url)), files = new Map();
 for (const [url, path, type] of [
   ['/', 'public/index.html', 'text/html; charset=utf-8'], ['/style.css', 'public/style.css', 'text/css; charset=utf-8'],
   ['/vt323.woff2', 'public/vt323.woff2', 'font/woff2'],
-  ...['state', 'input', 'arsenal', 'meta', 'weapons', 'heroes', 'world', 'mobs', 'step'].map(n => [`/shared/${n}.js`, `shared/${n}.js`, 'text/javascript; charset=utf-8']),
+  ...['state', 'input', 'arsenal', 'meta', 'profile', 'weapons', 'heroes', 'world', 'mobs', 'step'].map(n => [`/shared/${n}.js`, `shared/${n}.js`, 'text/javascript; charset=utf-8']),
   ...['game', 'net', 'draw', 'art', 'mobart', 'bossart', 'home', 'render', 'fx', 'menus'].map(n => [`/${n}.js`, `public/${n}.js`, 'text/javascript; charset=utf-8']),
 ]) files.set(url, { body: readFileSync(root + path), type });
 

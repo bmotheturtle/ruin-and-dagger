@@ -19,7 +19,7 @@ export class Net {
   post = [];
   open() {
     this.rooms = new Rooms({
-      stats: () => ({ ...kept }), kept: () => readAccount(kept.save, kept), keep: (_, a) => { kept.save = JSON.stringify(a); save() },
+      stats: () => ({ ...kept }), kept: () => readAccount(kept.save, kept, kept), keep: (_, a) => { kept.save = JSON.stringify(a); save() },
       addRun: r => { kept.runs++; kept.kills += r.kills; if (r.result === 'win') kept.wins++; kept.level = Math.max(kept.level ?? 0, r.level); save() },
     });
     this.ws = { readyState: 1, bufferedAmount: 0, close() {}, send: s => { this.post.push(JSON.parse(s)) } };

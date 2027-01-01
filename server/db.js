@@ -40,7 +40,7 @@ export function openDb(dir) {
     db,
     addRun: r => q.addRun.run(r.userId, r.result, r.coins, r.kills, r.party, r.seconds, Date.now(), r.level),
     stats: id => ({ ...q.stats.get(id) }),
-    kept: id => { const o = q.kept.get(id) || {}; return readAccount(o.save, o) }, // cash, characters, upgrades, parts and a run in progress
+    kept: id => { const o = q.kept.get(id) || {}; return readAccount(o.save, o, { ...q.stats.get(id) }) }, // cash, characters, upgrades, parts and a run in progress
     keep: (id, account) => q.keep.run(JSON.stringify(account), id),
     close: () => db.close(),
   };

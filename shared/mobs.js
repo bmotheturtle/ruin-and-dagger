@@ -2,7 +2,8 @@
 import { DT, L, TAU, W, angDiff, clamp, dist, free, jolt, later, pick, puff, ri, rnd, roll, say, sfx, show, spawn } from './state.js';
 import { T, addChest, addItem, addPortal, blocked, dropCoins, dropPart, moveBody } from './world.js';
 import { boom, roomAt } from './step.js';
-import { canSee, hurt } from './heroes.js';
+import { canSee, count, hurt } from './heroes.js';
+import { chainBolt } from './weapons.js';
 import { has } from './meta.js';
 /* ai: how it behaves (see AI below). col: its shots and sparks. Each biome has its own five */
 export const MOBS={
@@ -68,7 +69,10 @@ export function hitMob(m,d,a,push,src,fx){
   const front=m.M.front&&!m.act&&!m.hop&&push>0&&!(m.stun>0)&&Math.abs(angDiff(a+Math.PI,m.look??0))<1.1; /* shells face you */
   if(W.client)return W.onHit?.(m,m.arm?0:front?d*.35:m.stone&&m.M.stone?d*.4:d,a,push); /* the browser shows its guess; the server decides */
   const k=kbOf(m);let crit=false;
-  if(src&&src.bf&&push>0){if(src.sting){src.sting=false;src.veil=Math.min(src.veil,.2);d*=3;crit=true}else if(has(src,'focus')&&roll()<.15){d*=2;crit=true}}
+  if(src&&src.bf&&push>0){if(src.sting){src.sting=false;src.veil=Math.min(src.veil,.2);d*=3;crit=true}else if(has(src,'focus')&&roll()<.15){d*=2;crit=true}
+    if(has(src,'finish')&&m.hp<m.max*.25)d*=1.5;if(has(src,'giant')&&(m.boss||m.el))d*=1.25;if(has(src,'first')&&m.hp>=m.max&&m.kind!=='dummy')d*=1.6;
+    const n=src.hits=(src.hits||0)+1;if(has(src,'cold')&&n%6===0)fx={...fx,freeze:Math.max(.7,fx?.freeze||0)};if(has(src,'venom')&&n%4===0)fx={...fx,poison:Math.max(3,fx?.poison||0)};
+    if(has(src,'static')&&n%7===0&&!src.arcing){src.arcing=true;const o=W.mobs.find(q=>q!==m&&!q.dead&&!q.under&&dist(q,m)<90);if(o)free(()=>chainBolt(m.x,m.y-m.mid,o,2,d*.6,src,80,'#f0e070'));src.arcing=false}}
   if(front){d*=.35;free(()=>puff(m.x+Math.cos(a+Math.PI)*m.rad,m.y-m.mid,4,['#ffffff','#a3abbc']))}
   if(m.stone&&m.M.stone)d*=.4;
   if(m.arm>0){m.arm-=d;d=Math.max(0,-m.arm);if(m.arm<=0){m.arm=0;free(()=>{W.src=m;puff(m.x,m.y-m.mid,16,['#a3abbc','#f4f4f0'],110);sfx('door');m.stun=Math.max(m.stun,.7)})}}
@@ -79,7 +83,7 @@ export function hitMob(m,d,a,push,src,fx){
     if(m.boss)for(m.fed??=.9;m.hp>0&&m.hp<m.max*m.fed;m.fed-=.1)for(let i=0;i<1+W.heroes.length;i++)addItem({type:'energy',v:5,x:m.x+rnd(-26,26),y:m.y+rnd(6,24)}); /* long fights stay fed */
     if(m.hp<=0&&!m.dead)killMob(m,src)})}
 function killMob(m,src){
-  m.dead=true;if(src&&src.id&&!src.bot&&!m.minion)src.kills++;show('die',m.id,m.x,m.y,m.kind);if(m.boss)return bossDown(m);
+  m.dead=true;if(src&&src.id&&!src.bot&&!m.minion)src.kills++;if(src&&!src.bot&&src.acct){count(src,'kill',1,m.kind);if(m.el)count(src,'elite')}show('die',m.id,m.x,m.y,m.kind);if(m.boss)return bossDown(m);
   if(src&&src.bf){if(has(src,'soul'))src.en=Math.min(src.maxEn,src.en+3);if(has(src,'leech')&&roll()<.06&&src.hp<src.max&&src.state==='ok'){src.hp++;show('num',src.x,src.y-32,'+1','#7cff9a')}}
   const M=m.M;
   if(M.ai==='bomb')later(.05,()=>{W.src=m;boom(m.x,m.y,24,6+L.n,null,null,'#f28a3a')});
@@ -263,7 +267,7 @@ function bossStep(m,dt){
   if(q&&q.C&&m.z<14&&Math.hypot(q.x-m.x,(q.y-m.y)*1.3)<m.rad+4)hurt(q,1,Math.atan2(q.y-m.y,q.x-m.x),true);
 }
 function bossDown(m){
-  W.boss=null;clearFoes();W.marks=[];jolt(8);sfx('roar');sfx('boom',1.5);say(m.B.n+' defeated!',3);
+  W.boss=null;clearFoes();W.marks=[];jolt(8);sfx('roar');sfx('boom',1.5);say(m.B.n+' defeated!',3);for(const h of W.heroes)count(h,'boss');
   for(let i=0;i<9;i++)later(i*.09,()=>{W.src=m;puff(m.x+rnd(-20,20),m.y-rnd(0,34),16,[...m.B.col,'#f4f4f0'],120);sfx('boom',.5)});
   for(const o of W.mobs)if(!o.boss&&!o.dead){o.dead=true;show('die',o.id,o.x,o.y,o.kind)}
   later(.9,()=>{

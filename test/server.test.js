@@ -12,6 +12,7 @@ import { DT, TAU, TICK, dist, newState, use } from '../shared/state.js';
 import { CHARS, CIDS, flowTo, hurt, newHero, updateHero } from '../shared/heroes.js';
 import { WEAPONS, WIDS, rollWeapon } from '../shared/weapons.js';
 import { BUFFLEVELS, BUFFS, buy, cashFor, giveBuff, newAccount, readAccount } from '../shared/meta.js';
+import { CRAFTLVL, QUEST, UNLOCKS, claimQuest, freshQuests, levelOf, lvl, openQuests, questsFor, tally, xpAt } from '../shared/profile.js';
 import { addMob, hitMob } from '../shared/mobs.js';
 import { addChest, makeLevel, makeLobby, useThing } from '../shared/world.js';
 import { enter, nextLevel, stepThings } from '../shared/step.js';
@@ -187,7 +188,7 @@ test('cash: camp prices, bringing a weapon, and coins turning into cash once', (
   use(w); const it = w.items.find(i => i.bank === 1), price = it.price; Object.assign(h, { x: it.x, y: it.y + 4 }); w.push(1, inp(1, 0, 0, 0, B.grab)); w.step();
   assert.equal(saved.at(-1).cash, 500 - price); assert.equal(saved.at(-1).carry, it.id);
   w.start(null); assert.deepEqual(h.slots, ['sparkwand', it.id]); assert.equal(saved.at(-1).carry, null, 'brought along once'); assert.equal(h.gold, 0);
-  use(w); enter(3); h.gold = 100; h.haul = { parts: { iron: 4 }, found: { axe: 2 } }; const got = w.finish(1, 'lost');
+  use(w); enter(3); h.gold = 100; h.haul = { parts: { iron: 4 }, found: { axe: 6 } }; const got = w.finish(1, 'lost');
   assert.equal(got.cash, cashFor(100, 3, false)); assert.ok(got.cash < 100, 'a lesser rate'); assert.deepEqual(got.learned, ['axe']); assert.equal(saved.at(-1).cash, 500 - price + got.cash); assert.equal(saved.at(-1).parts.iron, 4); assert.equal(saved.at(-1).run, null);
   w.camp(); h.acct.cash = 0; const other = w.items.find(i => i.price); Object.assign(h, { x: other.x, y: other.y + 4 }); w.push(1, inp(2, 0, 0, 0, B.grab)); w.step(); assert.equal(h.acct.carry, null, 'no cash, no weapon');
 });
@@ -196,7 +197,7 @@ test('shop: nothing without paying, everything after', () => {
   for (const m of [{ k: 'char', who: 'priest' }, { k: 'pick', who: 'priest' }, { k: 'up', who: 'rogue' }, { k: 'ab', who: 'rogue' }, { k: 'useab', who: 'rogue', i: 1 }, { k: 'skin', who: 'rogue', i: 1 }, { k: 'skin', who: 'rogue', i: 'map' }, { k: 'craft', w: 'axe' }, { k: 'craft', w: '__proto__' }, { k: 'char', who: 'constructor' }, { k: 'zzz', who: 'rogue' }]) no(m);
   a.cash = 1e5; yes({ k: 'char', who: 'priest' }); no({ k: 'char', who: 'priest' }); assert.equal(a.who, 'priest'); for (let i = 0; i < 7; i++) yes({ k: 'up', who: 'priest' }); no({ k: 'up', who: 'priest' });
   yes({ k: 'ab', who: 'priest' }); yes({ k: 'useab', who: 'priest', i: 0 }); yes({ k: 'skin', who: 'priest', i: 2 }); const c = a.cash; yes({ k: 'skin', who: 'priest', i: 0 }); yes({ k: 'skin', who: 'priest', i: 2 }); assert.equal(a.cash, c, 'owned skins are free to wear');
-  no({ k: 'craft', w: 'axe' }); a.found.axe = 9; no({ k: 'craft', w: 'axe' }); for (const p in a.parts) a.parts[p] = 9; yes({ k: 'craft', w: 'axe' }); assert.equal(a.carry, 'axe'); assert.ok(a.parts.iron < 9);
+  no({ k: 'craft', w: 'axe' }); a.found.axe = 9; no({ k: 'craft', w: 'axe' }); for (const p in a.parts) a.parts[p] = 9; a.xp = 0; no({ k: 'craft', w: 'axe' }); a.xp = xpAt(5); yes({ k: 'craft', w: 'axe' }); assert.equal(a.carry, 'axe'); assert.ok(a.parts.iron < 9);
   a.found.sword2 = 99; no({ k: 'craft', w: 'sword2' }); assert.deepEqual(readAccount(JSON.stringify(a)), a);
   const w = new World(), h = w.add(1, 'P', a); assert.equal(h.max, CHARS.priest.hp + 1); assert.equal(h.maxSh, CHARS.priest.sh + 1); assert.equal(h.slots[0], 'mace2'); assert.equal(h.bf.length, 1);
 });
@@ -217,7 +218,7 @@ test('a helper is saved with the run', () => {
 });
 test('buffs: three different ones, and nobody can hold up the party forever', () => {
   const w = run(world('rogue', 'wizard')), [a, b] = w.heroes; nextLevel(); assert.equal(new Set(a.offer).size, 3); w.away(2, true); w.pickBuff(1, 0); assert.ok(until(w, () => w.L.n === 1, 30)); assert.equal(a.bf.length + b.bf.length, 2);
-  assert.ok(BUFFLEVELS.length >= 5);
+  assert.equal(BUFFLEVELS.length, 7); assert.ok(Math.max(...BUFFLEVELS) <= 10, 'all seven before 3-2 begins');
 });
 test('chests always hold coins and energy, and party chests need everyone on a plate', () => {
   for (let g = 0; g < 4; g++) { const w = run(world('rogue')), h = w.hero(1), o = open(w); use(w); w.items = []; w.L.things = []; addChest(o.x, o.y, g, ['icicle']); useThing(h, w.L.things[0]); for (const t of ['coin', 'energy']) assert.ok(w.items.some(i => i.type === t), g + t) }
@@ -268,4 +269,27 @@ test('between levels every player is told where the party is going', () => {
 test('camp: every room can be reached and nothing useful stands inside furniture', () => {
   const w = world('rogue'); use(w); const d = flowTo(w.L.start.x, w.L.start.y); for (const t of [...w.L.things, ...w.items]) { let ok = false; for (const [a, b] of [[0, 0], [0, 16], [0, -16], [16, 0], [-16, 0], [0, 22]]) if (d[Math.floor((t.y + b) / 16) * w.L.MW + Math.floor((t.x + a) / 16)] >= 0) ok = true; assert.ok(ok, t.kind || t.id) }
   for (const q of w.L.rooms) assert.ok(d[Math.floor(q.cy) * w.L.MW + Math.floor(q.cx)] >= 0, q.n);
+});
+test('profile: XP, levels, old accounts and what is locked', () => {
+  for (let l = 0; l < 40; l++) { assert.equal(levelOf(xpAt(l)), l); if (l) assert.equal(levelOf(xpAt(l) - 1), l - 1) }
+  const old = readAccount(JSON.stringify({ cash: 5, who: 'rogue', chars: ['rogue', 'priest'], ups: { rogue: 3 }, found: { axe: 2, sword: 1 } }), {}, { runs: 9, wins: 1, kills: 800, level: 14 });
+  assert.ok(lvl(old) >= 5, 'the workshop stays open for people who used it'); assert.deepEqual(old.know, ['axe']); assert.equal(old.wins, 1); assert.deepEqual(readAccount(JSON.stringify(old), {}, { wins: 9, kills: 1e6 }), old, 'only counted once');
+  const a = newAccount(); assert.equal(typeof buy(a, { k: 'pet', p: 'cat' }), 'string'); a.xp = xpAt(1); assert.equal(buy(a, { k: 'pet', p: 'cat' }), null); assert.equal(a.pet, 'cat'); for (const p of ['drake', 'x', 7, '__proto__']) assert.equal(typeof buy(a, { k: 'pet', p }), 'string'); assert.equal(buy(a, { k: 'pet', p: null }), null);
+  for (const [l] of UNLOCKS) assert.ok(l > 0 && l <= 25); for (const r in CRAFTLVL) assert.ok(CRAFTLVL[r] >= 5);
+});
+test('daily quests: count, finish once, pay once and change every day', () => {
+  for (let d = 2e4; d < 20060; d++) { const l = questsFor(d); assert.equal(new Set(l.map(i => QUEST(i).k)).size, 3) }
+  const a = newAccount(), now = Date.now(); freshQuests(a, now); a.xp = xpAt(3); assert.equal(openQuests(a).length, 3); a.quests.l = [{ i: 0, have: 0, got: false }, { i: 7, have: 0, got: false }, { i: 9, have: 0, got: false }];
+  assert.equal(tally(a, 'kill', 1, 'wolf'), null); assert.equal(a.quests.l[0].have, 0); let done = null; for (let i = 0; i < 12; i++) done = tally(a, 'kill', 1, 'frog'); assert.ok(done); assert.equal(typeof claimQuest(a, 1), 'string');
+  const x = a.xp, c = a.cash; assert.equal(claimQuest(a, 0), null); assert.ok(a.xp > x && a.cash > c); assert.equal(typeof claimQuest(a, 0), 'string'); assert.equal(typeof claimQuest(a, 'x'), 'string'); freshQuests(a, now + 864e5); assert.ok(a.quests.l.every(q => !q.have));
+});
+test('camp: chairs, plants, the weapon chest and a pet', () => {
+  const w = new World(), a = acct('rogue', { xp: xpAt(10), pet: 'cat' }), h = w.add(1, 'P', a); use(w); let s = 0; const go = (t, b = 0, x = 0) => w.push(1, inp(++s, x, 0, 0, b)), near = t => Object.assign(h, { x: t.x, y: t.y + 8 }), by = k => w.L.things.filter(t => t.kind === k);
+  const c = by('seat')[0]; near(c); go(0, B.grab); w.step(); assert.equal(h.sit, c.who); for (let i = 0; i < 9; i++) { go(0); w.step() } assert.equal(h.x, c.x); go(0, 0, 1); w.step(); assert.equal(h.sit, 0); for (let i = 0; i < 20; i++) { go(0, 0, 1); w.step() } assert.ok(Math.abs(h.x - c.x) > 8, 'can walk away');
+  for (let i = 0; i < 70; i++) w.step(); const dry = by('plant').filter(t => !t.off); assert.ok(dry.length > 2); near(dry[0]); h.y += 6; go(0, B.grab); w.step(); assert.equal(dry[0].off, false, 'needs the can'); h.can = 1; const x = a.xp; go(0, B.grab); w.step(); assert.equal(dry[0].off, true); assert.ok(a.xp > x);
+  h.can = 0; const st = by('stash')[0]; near(st); go(0, B.grab); w.step(); assert.ok(WEAPONS[a.carry]); assert.equal(h.slots[1], a.carry); const got = a.carry; near(st); go(0, B.grab); w.step(); assert.equal(a.carry, got, 'once per run');
+  assert.equal(w.pets.length, 1); assert.equal(w.shared().c.length, 1); w.start(null); assert.equal(h.slots[1], got); use(w); const q = w.L.rooms.find(q => q.type === 'start'); w.mobs = []; const m = addMob('golem', q.px + 30, q.py); m.hp = m.max = 1e4; m.M = { ...m.M, spd: 0 }; h.god = true; for (let i = 0; i < 300; i++) w.step(); assert.ok(m.hp < m.max && m.hp > m.max - 30, 'a pet barely hurts anything');
+});
+test('boss levels have several rooms before the boss, and all seven buffs can be picked', () => {
+  for (let i = 0; i < 40; i++) { const w = new World(); use(w); const l = (makeLevel(4 + 5 * (i % 3), 'garden', i + 1), w.L); assert.ok(l.rooms.filter(q => q.type === 'fight').length >= 2); assert.ok(l.rooms.length >= 6); assert.equal(l.rooms.filter(q => q.type === 'boss').length, 1) }
 });

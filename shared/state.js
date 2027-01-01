@@ -9,7 +9,7 @@ export const setLevel = l => L = W.L = l;
 export const newState = o => ({
   server: false, client: false, mute: false, // mute: replaying old inputs, so no pictures or sounds
   actor: 0, src: null, ev: [], nid: 1, tick: 0, time: 0, L: null, over: null,
-  heroes: [], mobs: [], shots: [], lobs: [], mines: [], zones: [], warns: [], waves: [], beams: [], marks: [], items: [], turrets: [], circles: [], timers: [],
+  heroes: [], mobs: [], shots: [], lobs: [], mines: [], zones: [], warns: [], waves: [], beams: [], marks: [], items: [], turrets: [], circles: [], timers: [], pets: [],
   rays: [], bolts: [], ringFx: [], spikesFx: [], slashFx: [], boss: null, trade: [], themes: [], flows: new Map(), ...o,
 });
 

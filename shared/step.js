@@ -1,11 +1,12 @@
 /* Moving everything one step: shots, bombs, warnings, turrets, pickups, rooms and levels.
    stepShots and stepThings also run in the browser, on its own copies. Everything marked "server" decides something. */
-import { FLOORS, T, addChest, addItem, addPartyChest, blocked, dress, fights, humans, kitOf, stepPlates, hitProp, makeLevel, makeLobby, nudge, propsNear } from './world.js';
+import { FLOORS, T, addChest, addItem, addPartyChest, blocked, dress, fights, humans, kitOf, stepPlates, hitProp, makeLevel, makeLobby, moveBody, nudge, propsNear } from './world.js';
 import { L, TAU, W, angDiff, clamp, dist, free, inGap, jolt, later, num, pick, puff, ri, rnd, roll, say, sfx, show, shuffle, spawn } from './state.js';
 import { chainBolt, rollWeapon, shotFrom, view } from './weapons.js';
 import { addBoss, clearFoes, enemies, hitMob, prey } from './mobs.js';
 import { BIDS, BUFFLEVELS, giveBuff, has } from './meta.js';
-import { abPow, canSee, drink, flowTo, hurt, newHero } from './heroes.js';
+import { PETS } from './profile.js';
+import { abPow, canSee, count, drink, flowTo, hurt, newHero } from './heroes.js';
 export const roomAt=(x,y)=>{const i=Math.floor(x/T),j=Math.floor(y/T);return L.rooms.find(q=>i>=q.x0&&i<=q.x1&&j>=q.y0&&j<=q.y1)};
 const standing=()=>W.heroes.filter(h=>h.state==='ok');
 /* a shot is used up before it would have run out by itself */
@@ -92,6 +93,20 @@ function harm(dt){
       if(!z.got.has(h.id)){z.got.add(h.id);h.bonus=3;puff(h.x,h.y-10,14,['#f0c750','#fff6c8']);num(h.x,h.y-32,'Blessed','#f0c750');sfx('heal')}h.buff=10;
       h.healT+=dt;if(h.healT>1.3){h.healT=0;if(h.hp<h.max){h.hp++;num(h.x,h.y-32,'+1','#7cff9a');puff(h.x,h.y-8,6,['#7cff9a','#fff'])}}}}W.circles=W.circles.filter(z=>z.t>0);
 }
+/* server: the two guardian lights, and pets. A pet can't be hurt and hardly hurts anything, but it is good company */
+export const LIGHTR=27,lightAt=(h,i,t)=>[h.x+Math.cos(t*3.2+i*Math.PI)*LIGHTR,h.y-7+Math.sin(t*3.2+i*Math.PI)*LIGHTR*.8];
+export const PETIDS=Object.keys(PETS);
+export function stepFriends(dt){
+  for(const h of W.heroes)if(h.state==='ok'&&has(h,'orbit')){const sting=h.sting2||(h.sting2=new Map());for(let i=0;i<2;i++){const[x,y]=lightAt(h,i,W.time);for(const m of [...W.mobs])if(!m.dead&&!m.under&&(sting.get(m.id)||0)<W.time&&Math.hypot(m.x-x,m.y-m.mid-y)<m.rad+6){sting.set(m.id,W.time+.5);hitMob(m,2.4*abPow()*h.dmul,Math.atan2(m.y-h.y,m.x-h.x),70,null)}}if(sting.size>60)sting.clear()}
+  W.pets=W.pets.filter(p=>W.heroes.includes(p.own)&&p.own.acct?.pet===p.kind);
+  for(const h of humans())if(h.acct?.pet&&!W.pets.some(p=>p.own===h))W.pets.push({own:h,kind:h.acct.pet,x:h.x-14,y:h.y+4,cd:1,face:1,go:0,back:0});
+  for(const p of W.pets){
+    const h=p.own,fly=p.kind==='owl'||p.kind==='drake',d=dist(p,h);p.cd-=dt;p.back-=dt;p.go=0;
+    if(d>170||!Number.isFinite(d)){p.x=h.x-10;p.y=h.y+4;continue}
+    let m=null,q=92;if(L.kind!=='lobby'&&h.state==='ok')for(const o of W.mobs)if(!o.dead&&!o.under&&!o.safe){const e=dist(o,h);if(e<q&&canSee(h,o.x,o.y)){q=e;m=o}}
+    let tx,ty,v=0;if(m&&p.back<=0){tx=m.x;ty=m.y+1;v=112;if(dist(p,m)<m.rad+9){v=0;if(p.cd<=0){p.cd=1.1;p.back=.55;W.src=p;hitMob(m,.7+.09*L.n,Math.atan2(m.y-p.y,m.x-p.x),12,null)}}}
+    else if(d>24){tx=h.x;ty=h.y+3;v=d>60?118:78}
+    if(v){const a=Math.atan2(ty-p.y,tx-p.x);p.go=1;if(Math.abs(Math.cos(a))>.2)p.face=Math.cos(a)<0?-1:1;if(moveBody(p,Math.cos(a)*v*dt,Math.sin(a)*v*dt,4,3,fly?2:0)&&!fly){p.hung=(p.hung||0)+dt;if(p.hung>1.2){p.hung=0;p.x=h.x-8;p.y=h.y+3}}else p.hung=0}}}
 /* server: pickups. Gold and energy are shared by the whole party, so nobody has to race for them */
 export function stepItems(dt){
   for(const i of W.items){i.t+=dt;if(i.type==='weapon'||i.price)continue;
@@ -101,7 +116,7 @@ export function stepItems(dt){
       if(i.type==='hpot'||i.type==='epot'){if(d<13&&(i.type==='hpot'?h.hp<h.max:h.en<h.maxEn-15)){i.gone=true;drink(h,i.type);break}continue}
       if(h.bot&&i.type!=='energy')continue;
       const far=(L.fight?48:130)*(i.type!=='energy'&&has(h,'rich')?1.8:1);if(i.t>.4&&d<far&&d>1){const v=(L.fight?150:230)*dt;i.x+=(h.x-i.x)/d*v;i.y+=(h.y-i.y)/d*v}
-      if(i.t>.4&&d<9){i.gone=true;W.src=h;if(i.type==='coin'){for(const q of humans()){const v=i.v*(has(q,'rich')&&roll()<.25?2:1);q.gold+=v;q.earned+=v}sfx('coin')}else if(i.type==='part'){for(const q of humans())q.haul.parts[i.p]=(q.haul.parts[i.p]||0)+1;show('part',i.p,i.x,i.y);sfx('pick')}else for(const q of W.heroes)q.en=Math.min(q.maxEn,q.en+(i.v||3))}break}}
+      if(i.t>.4&&d<9){i.gone=true;W.src=h;if(i.type==='coin'){for(const q of humans()){const v=i.v*(has(q,'rich')&&roll()<.25?2:1);q.gold+=v;q.earned+=v;count(q,'coin',v)}sfx('coin')}else if(i.type==='part'){for(const q of humans())q.haul.parts[i.p]=(q.haul.parts[i.p]||0)+1;show('part',i.p,i.x,i.y);sfx('pick')}else for(const q of W.heroes)q.en=Math.min(q.maxEn,q.en+(i.v||3))}break}}
   W.items=W.items.filter(i=>!i.gone)}
 
 /* ---------- server: rooms. Gates shut when someone walks in, waves come, gates open ---------- */
@@ -128,7 +143,7 @@ function spawnWave(q){
   for(const kind of kinds){let x,y,k=0;do{x=rnd((q.x0+1)*T,q.x1*T);y=rnd((q.y0+1)*T,q.y1*T)}while(k++<90&&(blocked(x,y,8,6)||reach[Math.floor(y/T)*L.MW+Math.floor(x/T)]<0||W.heroes.some(h=>Math.hypot(x-h.x,y-h.y)<72)));if(k<90)spawn('marks',{x,y,kind,el:elites-->0?ri(1,3):0,t:.8+roll()*.35})}
   q.wave++;if(q.waves>1)say('Wave '+q.wave+' of '+q.waves,1.3)}
 function unlock(q){
-  q.state=2;L.fight=null;setGates(q,true);if(q.type==='boss')return;clearFoes();W.src={x:q.px,y:q.py};say('Room clear!',1.6);sfx('clear');jolt(2);
+  q.state=2;L.fight=null;setGates(q,true);if(q.type==='boss')return;clearFoes();W.src={x:q.px,y:q.py};say('Room clear!',1.6);for(const h of humans())count(h,'room');sfx('clear');jolt(2);
   const spot=(x,y)=>blocked(x,y,10,8)?nudge(x,y,10,8)||[x,y]:[x,y],party=humans().length,two=party>1&&roll()<(q.type==='elite'?.6:.35);
   addChest(...spot(q.px-(two?60:0),q.py),q.type==='elite'?2:0);if(two)addPartyChest(...spot(q.px+30,q.py),party)}
 
@@ -139,17 +154,18 @@ function wipe(){
 export const spotFor=(i,s)=>({x:s.x+[0,20,-20,40][i%4],y:s.y+[0,3,3,8][i%4]});
 export function enter(n){
   wipe();W.run.n=n;W.levelNo=(W.levelNo||0)+1;const s=makeLevel(n,W.run.themes[Math.floor(n/5)],1+Math.floor(Math.random()*2e9));
-  W.heroes.forEach((h,i)=>{if(h.state!=='ok'){h.state='ok';h.hp=1;h.st=0}Object.assign(h,spotFor(i,{x:s.px,y:s.py+4}));if(n&&!W.run.back){h.hp=Math.min(h.max,h.hp+1);h.en=Math.min(h.maxEn,h.en+35)}h.inv=1.2;h.offer=null;
+  W.heroes.forEach((h,i)=>{if(h.state!=='ok'){h.state='ok';h.hp=1;h.st=0}Object.assign(h,spotFor(i,{x:s.px,y:s.py+4}));if(n&&!W.run.back){h.hp=Math.min(h.max,h.hp+(has(h,'medic')?3:1));h.en=Math.min(h.maxEn,h.en+35)}h.inv=1.2;h.offer=null;
     if(h.bot&&n&&n%5===0&&!W.run.back)h.slots[1]=rollWeapon(n,.4,h.slots)}); /* helpers find something better each floor */
   W.run.back=false;W.saveRun?.()}
 export function nextLevel(){
   if(W.goNext||L.kind!=='dungeon')return;
   if(L.n%5===4)for(const h of W.heroes)h.second=true;
+  for(const h of humans())count(h,'level');
   if(L.n>=14){W.over='win';return}W.goNext=true;
   if(BUFFLEVELS.includes(L.n)){W.picking=25;for(const h of W.heroes){h.offer=offerFor(h);if(h.bot||h.away)takeBuff(h,0)}}else go()}
 const go=()=>{later(.5,()=>enter(L.n+1))};
 /* ---------- buffs: everyone picks one of three before the next level starts ---------- */
-export function offerFor(h){const l=BIDS.filter(b=>!has(h,b)&&(b!=='friends'||h.who==='engineer'||W.heroes.some(q=>q.bot))&&!(h.bot&&(b==='rich'||b==='bargain')));return shuffle(l).slice(0,3)}
+export function offerFor(h){const l=BIDS.filter(b=>!has(h,b)&&(b!=='friends'||h.who==='engineer'||W.heroes.some(q=>q.bot))&&!(h.bot&&(b==='rich'||b==='bargain'||b==='lucky')));return shuffle(l).slice(0,3)}
 export function takeBuff(h,i){const b=h.offer?.[i];if(!b)return;h.offer=null;W.src=h;giveBuff(h,b);sfx('clear');puff(h.x,h.y-8,20,['#f0c750','#f4f4f0','#8fe0f8'],90)}
 export function stepPicking(dt){
   if(!(W.picking>0))return;W.picking-=dt;const left=W.heroes.filter(h=>h.offer);
