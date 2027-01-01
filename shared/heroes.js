@@ -88,7 +88,7 @@ export function findTarget(h,max){
   let b=null,q=1e9;for(const m of W.mobs){if(m.dead||m.under)continue;const d=dist(m,h);if(d>max)continue;const s=d+(canSee(h,m.x,m.y)?0:300);if(s<q){q=s;b=m}}
   if(!b)for(const p of propsNear(h.x,h.y,64))if(p.chunk){const x=p.x+p.w/2,y=p.y+p.h/2;return{x,y,mid:4}}
   return b}
-export const nearItem=h=>{let b=null,q=30;for(const i of W.items)if(i.type==='weapon'||i.price){const d=dist(i,h);if(d<q){q=d;b=i}}for(const t of L.things){if(t.off||!t.r)continue;const d=Math.hypot(t.x-h.x,t.y-h.y);if(d<(t.r||26)&&d<q+(t.r||0)){q=d;b=t}}return b};
+export const nearItem=h=>{let b=null,q=30;for(const i of W.items)if(i.type==='weapon'||i.price){const d=dist(i,h);if(d<q){q=d;b=i}}for(const t of L.things){if(t.off||!t.r)continue;const d=Math.hypot(t.x-h.x,t.y-h.y);if(d<(t.r||26)&&d-8<q){q=d-8;b=t}}return b};
 function takeWeapon(h,id,x,y){
   const free=h.slots.indexOf(null);let old=null;
   if(free>=0){h.slots[free]=id;h.cur=free}else{old=h.slots[h.cur];h.slots[h.cur]=id}
