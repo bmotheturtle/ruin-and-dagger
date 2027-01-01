@@ -1,12 +1,12 @@
 /* Moving everything one step: shots, bombs, warnings, turrets, pickups, rooms and levels.
    stepShots and stepThings also run in the browser, on its own copies. Everything marked "server" decides something. */
 import { FLOORS, T, addChest, addItem, addPartyChest, blocked, dress, fights, humans, kitOf, stepPlates, hitProp, makeLevel, makeLobby, moveBody, nudge, propsNear } from './world.js';
-import { L, TAU, W, angDiff, clamp, dist, free, inGap, jolt, later, num, pick, puff, ri, rnd, roll, say, sfx, show, shuffle, spawn } from './state.js';
-import { chainBolt, rollWeapon, shotFrom, view } from './weapons.js';
+import { L, TAU, W, angDiff, clamp, dist, free, inGap, jolt, later, num, pick, puff, ri, rnd, roll, say, sfx, show, shuffle, spawn, tell } from './state.js';
+import { WEAPONS, chainBolt, rollWeapon, shotFrom, view } from './weapons.js';
 import { addBoss, clearFoes, enemies, hitMob, prey } from './mobs.js';
 import { BIDS, BUFFLEVELS, giveBuff, has } from './meta.js';
 import { PETS } from './profile.js';
-import { abPow, canSee, count, drink, flowTo, hurt, newHero } from './heroes.js';
+import { abPow, canSee, count, drink, flowTo, hurt, needs, newHero, takeWeapon, wantsIn } from './heroes.js';
 export const roomAt=(x,y)=>{const i=Math.floor(x/T),j=Math.floor(y/T);return L.rooms.find(q=>i>=q.x0&&i<=q.x1&&j>=q.y0&&j<=q.y1)};
 const standing=()=>W.heroes.filter(h=>h.state==='ok');
 /* a shot is used up before it would have run out by itself */
@@ -107,13 +107,18 @@ export function stepFriends(dt){
     let tx,ty,v=0;if(m&&p.back<=0){tx=m.x;ty=m.y+1;v=112;if(dist(p,m)<m.rad+9){v=0;if(p.cd<=0){p.cd=1.1;p.back=.55;W.src=p;hitMob(m,.7+.09*L.n,Math.atan2(m.y-p.y,m.x-p.x),12,null)}}}
     else if(d>24){tx=h.x;ty=h.y+3;v=d>60?118:78}
     if(v){const a=Math.atan2(ty-p.y,tx-p.x);p.go=1;if(Math.abs(Math.cos(a))>.2)p.face=Math.cos(a)<0?-1:1;if(moveBody(p,Math.cos(a)*v*dt,Math.sin(a)*v*dt,4,3,fly?2:0)&&!fly){p.hung=(p.hung||0)+dt;if(p.hung>1.2){p.hung=0;p.x=h.x-8;p.y=h.y+3}}else p.hung=0}}}
+export const HELPWAIT=10;
 /* server: pickups. Gold and energy are shared by the whole party, so nobody has to race for them */
 export function stepItems(dt){
-  for(const i of W.items){i.t+=dt;if(i.type==='weapon'||i.price)continue;
+  for(const i of W.items){i.t+=dt;if(i.price)continue;
+    if(i.type==='weapon'||i.type==='hpot'||i.type==='epot'){ /* players pick these up themselves. Helpers wait a good while first, and longer while a player is looking at it */
+      if(L.kind==='lobby'||L.fight&&i.type==='weapon')continue;i.wait=(i.wait??HELPWAIT)-dt;if(i.wait<3&&humans().some(h=>h.state==='ok'&&dist(h,i)<32))i.wait=3;
+      if(i.wait<=0)for(const h of W.heroes)if(h.bot&&h.state==='ok'&&dist(h,i)<15){if(i.type!=='weapon'){if(needs(h,i.type)){i.gone=true;drink(h,i.type);break}continue}
+        const k=wantsIn(h,i.id);if(k<0)continue;i.gone=true;W.src=h;if(h.slots[k])h.cur=k;takeWeapon(h,i.id,i.x,i.y);for(const q of humans())tell(q,(h.name||h.C.n)+' took the '+WEAPONS[i.id].n,1.8);break}
+      continue}
     if(i.t<.05&&blocked(i.x,i.y,3,2)){const z=nudge(i.x,i.y,3,2);if(z){i.x=z[0];i.y=z[1]}}
     const near=standing().sort((a,b)=>dist(a,i)-dist(b,i));
     for(const h of near){const d=dist(h,i);
-      if(i.type==='hpot'||i.type==='epot'){if(d<13&&(i.type==='hpot'?h.hp<h.max:h.en<h.maxEn-15)){i.gone=true;drink(h,i.type);break}continue}
       if(h.bot&&i.type!=='energy')continue;
       const far=(L.fight?48:130)*(i.type!=='energy'&&has(h,'rich')?1.8:1);if(i.t>.4&&d<far&&d>1){const v=(L.fight?150:230)*dt;i.x+=(h.x-i.x)/d*v;i.y+=(h.y-i.y)/d*v}
       if(i.t>.4&&d<9){i.gone=true;W.src=h;if(i.type==='coin'){for(const q of humans()){const v=i.v*(has(q,'rich')&&roll()<.25?2:1);q.gold+=v;q.earned+=v;count(q,'coin',v)}sfx('coin')}else if(i.type==='part'){for(const q of humans())q.haul.parts[i.p]=(q.haul.parts[i.p]||0)+1;show('part',i.p,i.x,i.y);sfx('pick')}else for(const q of W.heroes)q.en=Math.min(q.maxEn,q.en+(i.v||3))}break}}

@@ -1,7 +1,7 @@
 /* Characters, their abilities, being hurt, being revived, and the computer helper */
 import { GAPW, L, TAU, W, angDiff, clamp, dist, feel, free, jolt, later, num, puff, rnd, roll, sfx, showTo, spawn, tell, toGap } from './state.js';
 import { FL, T, addItem, blocked, moveBody, propsNear, useThing } from './world.js';
-import { RAR, WEAPONS, afford, attack, chainBolt, shotFrom, swing, view } from './weapons.js';
+import { RANKS, RAR, WEAPONS, afford, attack, chainBolt, shotFrom, swing, upClose, view } from './weapons.js';
 import { PASSIVE, START2, has } from './meta.js';
 import { tally } from './profile.js';
 import { pop } from './step.js';
@@ -50,9 +50,9 @@ export const CIDS=Object.keys(CHARS);
 /* o: what this player has bought for the character: lv upgrades, abi which ability, skin */
 export const newHero=(who,id=0,bot=false,o={})=>{
   const C=CHARS[who],lv=o.lv||0,hp=C.hp+(lv>0?1:0),sh=C.sh+(lv>1?1:0),en=C.en+(lv>2?20:0);
-  return{id,who,C,bot,lv,abi:o.abi||0,skin:o.skin||0,bf:lv>5?[PASSIVE[who]]:[],x:0,y:0,max:hp,hp,maxSh:sh,sh,maxEn:en,en,inv:0,quiet:9,fl:0,kx:0,ky:0,vx:0,vy:0,mv:[0,0],aim:0,aimD:0,flip:false,walk:0,moving:false,slots:[lv>6?START2[who]:C.start,null],cur:0,cd:0,sw:-1,swT:.3,side:1,fired:false,shotN:0,kick:0,acd:0,ready:0,dash:0,rush:0,dx:0,dy:0,chg:0,pw:1,veil:0,sting:false,state:'ok',st:0,second:true,rev:0,revBy:0,buff:0,bonus:0,healT:0,slow:0,rate:1,dmul:1,gold:0,god:false,offer:null,sit:0,can:0,atkN:0,seq:0,lag:0,struck:null,cut:null,think:0,side2:1}};
+  return{id,who,C,bot,lv,abi:o.abi||0,skin:o.skin||0,bf:lv>5?[PASSIVE[who]]:[],x:0,y:0,max:hp,hp,maxSh:sh,sh,maxEn:en,en,inv:0,quiet:9,fl:0,kx:0,ky:0,vx:0,vy:0,mv:[0,0],aim:0,aimD:0,flip:false,walk:0,moving:false,slots:[lv>6?START2[who]:C.start,null],cur:0,cd:0,sw:-1,swT:.3,side:1,fired:false,shotN:0,kick:0,acd:0,ready:0,dash:0,rush:0,dx:0,dy:0,chg:0,pw:1,veil:0,sting:false,state:'ok',st:0,second:true,rev:0,revBy:0,buff:0,bonus:0,healT:0,slow:0,rate:1,dmul:1,gold:0,god:false,offer:null,sit:0,can:0,atkN:0,fist:0,seq:0,lag:0,struck:null,cut:null,think:0,side2:1}};
 /* what your own browser needs to carry on from the server's version of you */
-export const OWN='who lv abi skin bf x y max hp maxSh sh maxEn en inv quiet fl kx ky vx vy mv aim aimD flip walk moving slots cur cd sw swT side fired shotN kick acd ready dash rush dx dy chg pw veil state st second rev revBy buff bonus slow rate dmul gold god offer sit can atkN'.split(' ');
+export const OWN='who lv abi skin bf x y max hp maxSh sh maxEn en inv quiet fl kx ky vx vy mv aim aimD flip walk moving slots cur cd sw swT side fired shotN kick acd ready dash rush dx dy chg pw veil state st second rev revBy buff bonus slow rate dmul gold god offer sit can atkN fist'.split(' ');
 export const STATES=['ok','kneel','down','poof'];
 export const freeEnergy=h=>L.kind==='lobby'||h.god;
 
@@ -88,18 +88,20 @@ export function findTarget(h,max){
   let b=null,q=1e9;for(const m of W.mobs){if(m.dead||m.under)continue;const d=dist(m,h);if(d>max)continue;const s=d+(canSee(h,m.x,m.y)?0:300);if(s<q){q=s;b=m}}
   if(!b)for(const p of propsNear(h.x,h.y,64))if(p.chunk){const x=p.x+p.w/2,y=p.y+p.h/2;return{x,y,mid:4}}
   return b}
-export const nearItem=h=>{let b=null,q=30;for(const i of W.items)if(i.type==='weapon'||i.price){const d=dist(i,h);if(d<q){q=d;b=i}}for(const t of L.things){if(t.off||!t.r)continue;const d=Math.hypot(t.x-h.x,t.y-h.y);if(d<(t.r||26)&&d-8<q){q=d-8;b=t}}return b};
-function takeWeapon(h,id,x,y){
+export const nearItem=h=>{let b=null,q=30;for(const i of W.items)if(i.type==='weapon'||i.type==='hpot'||i.type==='epot'||i.price){const d=dist(i,h)+(i.type==='weapon'||i.price?0:6);if(d<q){q=d;b=i}}for(const t of L.things){if(t.off||!t.r)continue;const d=Math.hypot(t.x-h.x,t.y-h.y);if(d<(t.r||26)&&d-8<q){q=d-8;b=t}}return b};
+export function takeWeapon(h,id,x,y){
   const free=h.slots.indexOf(null);let old=null;
   if(free>=0){h.slots[free]=id;h.cur=free}else{old=h.slots[h.cur];h.slots[h.cur]=id}
   if(old&&L.kind!=='lobby')addItem({type:'weapon',id:old,x,y});
   h.sw=-1;h.chg=0;h.cd=.15;h.side=1;const w=WEAPONS[id];num(h.x,h.y-32,w.n,RAR[w.rar].c);puff(h.x,h.y-8,8,['#f0c750','#f4f4f0']);sfx('pick')}
 /* server: something a daily quest may be counting */
 export function count(h,k,n=1,kind){if(!W.server||h.bot||!h.acct)return;const s=tally(h.acct,k,n,kind);if(!s)return;h.news=true;free(()=>tell(h,'Quest done: '+s,2.8))}
+export const needs=(h,type)=>type==='hpot'?h.hp<h.max:h.en<h.maxEn-5;
 /* server only */
 function interact(h){
   if(h.state!=='ok')return;if(h.sit){standUp(h);return}const it=nearItem(h);if(!it)return;W.src=h;
   if(it.kind){useThing(h,it);return}
+  if(it.type!=='weapon'&&!needs(h,it.type)){tell(h,it.type==='hpot'?'You are at full health':'Your energy is full',1.2);return}
   if(it.bank!=null){ /* camp: paid with cash, kept for the next run */
     if(!h.acct||h.acct.cash<it.price){tell(h,'Not enough cash',1.2);return}h.acct.cash-=it.price;h.acct.carry=it.id;sfx('coin');W.trade[it.bank]=null;tell(h,'Yours for the next run',1.6);h.slots[1]=null;W.changed?.(h)
   }else if(it.price){const cost=priceFor(h,it.price);if(h.gold<cost){tell(h,'Not enough coins',1.2);return}h.gold-=cost;sfx('coin')}
@@ -136,6 +138,7 @@ export function updateHero(h,dt,inp){
     if(h.sw<0){h.aim=inp.aim;const co=Math.cos(h.aim);if(Math.abs(co)>.12)h.flip=co<0}
     const w=WEAPONS[h.slots[h.cur]];
     if(!w.charge){if(inp.fire&&h.rush<=0)attack(h)}
+    else if(h.chg<=0&&inp.fire&&h.rush<=0&&(h.sw>=0||upClose(h)))attack(h,0);
     else if(inp.fire){if(h.cd<=0&&h.sw<0&&h.rush<=0&&(h.chg>0||afford(h,w))){const q=h.chg;h.chg=Math.min(1,q+dt*h.rate*(has(h,'draw')?1.45:1)/w.charge);if(q<1&&h.chg>=1)feel('sfx','click',1.4,h.x,h.y)}}
     else if(h.chg>0){const q=h.chg;h.chg=0;if(q>.1)attack(h,q)} /* let go: fire */
     if(h.sw>=0)swing(h,dt);
@@ -167,6 +170,11 @@ function rushStep(h,dt,inp,mag){
 }
 
 /* ---------- computer helper ---------- */
+/* helpers take what nobody else wants: a weapon that has been lying around for a while and is rarer than one of theirs. Returns the slot it would go in, or -1 */
+export function wantsIn(h,id){
+  const free=h.slots.indexOf(null);if(free>=0)return h.slots.includes(id)?-1:free;const R=q=>RANKS.indexOf(WEAPONS[q].rar);let b=-1;
+  h.slots.forEach((q,i)=>{if(R(id)>R(q)&&(!WEAPONS[id].e||!WEAPONS[h.slots[1-i]].e)&&(b<0||R(q)<R(h.slots[b])))b=i});return b}
+const spare=h=>L.fight||L.kind==='lobby'?null:W.items.filter(i=>i.type==='weapon'&&!i.price&&i.wait<=0&&dist(i,h)<230&&wantsIn(h,i.id)>=0&&flowTo(i.x,i.y)[Math.floor(h.y/T)*L.MW+Math.floor(h.x/T)]>=0).sort((a,b)=>dist(a,h)-dist(b,h))[0];
 export function flowTo(x,y){ /* walking distance from every tile to one tile */
   const tx=Math.floor(x/T),ty=Math.floor(y/T),key=ty*L.MW+tx,f=W.flows.get(key);if(f&&W.time-f.t<.5&&W.time>=f.t)return f.d;
   const Q=L.MW,N=Q*L.MH,d=new Int16Array(N).fill(-1),q=new Int32Array(N);let a=0,b=0;
@@ -193,7 +201,7 @@ export function botInput(h,dt,goal){
     else if(mob){const want=w.t==='melee'?w.range*.6+(t.rad||0)*.7:88;if(d>want+14||!canSee(h,t.x,t.y)){const a=steer(h,t.x,t.y);vx=Math.cos(a);vy=Math.sin(a)}else{const a=Math.atan2(h.y-t.y,h.x-t.x),k=d<want?1:.15;vx=Math.cos(a)*k-Math.sin(a)*h.side2*.8;vy=Math.sin(a)*k+Math.cos(a)*h.side2*.8}}
     else if(goal){const a=steer(h,goal.x,goal.y);vx=Math.cos(a);vy=Math.sin(a)}
   }else{
-    const g=fallen||goal;let far=fallen?12:h.bot&&!goal?0:6;
+    const loot=h.bot&&!fallen&&!goal&&W.server?spare(h):null,g=fallen||goal||loot;let far=fallen?12:loot?4:h.bot&&!goal?0:6;
     if(g&&dist(g,h)>far){const a=steer(h,g.x,g.y);vx=Math.cos(a);vy=Math.sin(a);o.aim=a}
     else if(!g){const l=W.heroes.filter(q=>q!==h&&q.state==='ok').sort((a,b)=>dist(a,h)-dist(b,h))[0];if(l&&dist(l,h)>34){const a=steer(h,l.x,l.y);vx=Math.cos(a);vy=Math.sin(a);o.aim=a}}
   }

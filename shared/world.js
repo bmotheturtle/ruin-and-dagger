@@ -132,7 +132,7 @@ function furnish(q){
 /* ---------- things you can use. kind decides the words here, the picture in the browser and the effect on the server ---------- */
 /* chests: 0 after every fight, 1 in chest rooms, 2 after elite rooms, 3 from bosses, 4 opens only when everyone stands on a plate */
 export const CHESTS=['Chest','Fine chest','Elite chest','Boss chest','Party chest'];
-export const THINGS={chest:{r:26,label:'Chest',verb:'Open'},plate:{r:0},forge:{r:32,label:'Workshop',verb:'Craft'},portal:{r:24,verb:'Go'},table:{r:34,label:'Teleporting table',verb:'Start'},rack:{r:30,label:'Weapon rack',verb:'Browse'},talk:{r:24,label:'Trader',verb:'Talk'},hero:{r:24,verb:'Look'},board:{r:28,label:'Quest board',verb:'Read'},pets:{r:20,label:'Pets',verb:'Look'},stash:{r:28,label:'Weapon chest',verb:'Open'},can:{r:20,label:'Watering can',verb:'Take'},plant:{r:21,label:'Thirsty plant',verb:'Water'},seat:{r:19,label:'Chair',verb:'Sit'}};
+export const THINGS={chest:{r:26,label:'Chest',verb:'Open'},plate:{r:0},forge:{r:32,label:'Workshop',verb:'Craft'},portal:{r:24,verb:'Go'},table:{r:22,label:'Teleporter',verb:'Start'},rack:{r:30,label:'Weapon rack',verb:'Browse'},talk:{r:24,label:'Trader',verb:'Talk'},hero:{r:24,verb:'Look'},board:{r:28,label:'Quest board',verb:'Read'},pets:{r:20,label:'Pets',verb:'Look'},stash:{r:28,label:'Weapon chest',verb:'Open'},can:{r:20,label:'Watering can',verb:'Take'},plant:{r:21,label:'Thirsty plant',verb:'Water'},seat:{r:19,label:'Chair',verb:'Sit'}};
 export const thing=o=>({...THINGS[o.kind],...o,...(o.kind==='portal'?{label:L.n===14?'The way out':'To '+stageName(L.n+1)}:o.kind==='hero'?{label:CHARS[o.who].n}:o.kind==='chest'?{label:CHESTS[o.who||0],r:o.who===4?0:26}:{})});
 export const addChest=(x,y,grade=0,from=null)=>addThing({kind:'chest',x,y:y+4,who:grade,from});
 export const humans=()=>W.heroes.filter(h=>!h.bot);
@@ -162,7 +162,7 @@ export function useThing(h,t){
   else if(t.kind==='talk')tell(h,pick(['Buy here and take it on your run','I only take cash. Coins become cash after a run','New stock after every run']),2.6);
   else if(t.kind==='forge')showTo(h,'open','forge');
   else if(t.kind==='hero')showTo(h,'open','hero',t.who);
-  else if(t.kind==='board')showTo(h,'open','profile','quests');
+  else if(t.kind==='board')showTo(h,'open','board');
   else if(t.kind==='pets')showTo(h,'open','profile','pets');
   else if(t.kind==='can'){h.can=h.can?0:1;sfx('pick');if(h.can)tell(h,'Look for plants with a water drop',2.4)}
   else if(t.kind==='plant')water(h,t);
@@ -180,6 +180,8 @@ function freeWeapon(h,t){
   puff(t.x,t.y-12,26,['#f0c750','#f4f4f0'],100);sfx('clear');h.slots[1]=a.carry;tell(h,WEAPONS[a.carry].n+' for your next run',2.4);W.changed?.(h)}
 /* server, in camp: which plants are dry right now. The garden shown is the first player's */
 export function stepGarden(){const a=humans()[0]?.acct;for(const t of L.things)if(t.kind==='plant')t.off=!thirsty(a,t.who)}
+/* server, in camp: standing on the teleporter for a moment asks where to go. Step off and on again to be asked again */
+export function stepPad(dt){const t=L.things.find(q=>q.kind==='table');if(t)for(const h of humans()){const on=h.state==='ok'&&!h.sit&&Math.hypot(h.x-t.x,(h.y-t.y)*1.45)<19,was=h.pad||0;h.pad=on?was+dt:0;if(on&&was<.25&&h.pad>=.25){W.src=t;sfx('zap');showTo(h,'open','start')}}}
 /* what this player has bought for a character */
 export const kitOf=(a,who)=>({lv:a?.ups[who]||0,abi:a?.ab[who]||0,skin:a?.skin[who]||0});
 /* in camp: become the character the account says, with everything bought for them */
@@ -188,6 +190,7 @@ export function dress(h){
   if(changed){W.src=h;puff(h.x,h.y-10,26,['#f0c750','#f4f4f0','#8fe0f8'],90);sfx('clear')}}
 
 /* ---------- lobby ---------- */
+const PADY=11.5*T;
 export const CAMP=38.5*T; /* the middle of the camp hall */
 /* solid furniture: how much floor each piece takes up (width, depth) */
 const FURN={hearth:[56,12],chairL:[20,10],chairR:[20,10],board:[34,8],stash:[24,11],fern:[10,7],rose:[10,7],tulip:[10,7],daisy:[10,7],planter:[34,8],books:[34,9],potions:[34,9],plant:[10,7],table:[26,9],sofa:[44,10],sacks:[24,9],hay:[28,10],arrows:[11,7],candles:[8,6],furnace:[52,14],anvil:[18,9],bench:[54,11],grind:[18,8],quench:[18,10],coal:[26,8],ingots:[26,8],parts:[38,9]};
@@ -202,12 +205,12 @@ export function makeLobby(){
   const put=(k,x,y)=>{const[w,h]=FURN[k];return addProp({kind:'furn',k,x:Math.round(x*T-w/2),y:Math.round(y*T-h),w,h,low:LOWF.has(k)})},fire=(x,y)=>place('fire',x,y);
   let pots=0;const grow=(k,x,y)=>{const p=put(k,x,y);p.pot=pots;addThing({kind:'plant',who:pots++,x:p.x+p.w/2,y:p.y+3})},
     seat=(k,x,y)=>{const p=put(k,x,y);if(k==='sofa')for(const d of[-9,9])addThing({kind:'seat',who:4,x:p.x+p.w/2+d,y:p.y+p.h+.5});else addThing({kind:'seat',who:k==='chairL'?1:2,x:p.x+p.w/2+(k==='chairL'?2:-2),y:p.y+p.h+.5})};
-  L.deco=[{k:'cat',x:33.3*T,y:12.2*T},{k:'lantern',x:60.5*T,y:15*T},{k:'lantern',x:63*T,y:29.4*T},{k:'lantern',x:41.6*T,y:18*T}].map(d=>({...d,x:Math.round(d.x),y:Math.round(d.y)}));
-  /* camp: a hearth with chairs round it, books, a sofa, and the teleporting table */
+  L.deco=[{k:'cat',x:33.3*T,y:12.2*T},{k:'pad',x:CAMP,y:PADY}].map(d=>({...d,x:Math.round(d.x),y:Math.round(d.y)}));
+  /* camp: a hearth with chairs round it, books, a sofa, and the teleporter in the floor */
   put('hearth',33,10.5);seat('chairL',30.7,14.2);seat('chairR',35.8,14.2);put('table',33.25,14.9);put('board',41.9,9.9);put('books',44.4,9.9);put('books',46.7,9.9);grow('plant',29.6,19.8);grow('plant',47.4,19.8);seat('sofa',44.3,14);put('table',44.3,16.3);put('candles',29.5,10.2);
   grow('planter',44.3,19.8);grow('daisy',31.5,19.8);grow('rose',47.4,18.1);grow('tulip',29.5,12);put('stash',30.1,17.9);
   addThing({kind:'board',x:41.9*T,y:10.9*T});addThing({kind:'pets',x:33.3*T,y:12.5*T});addThing({kind:'stash',x:30.1*T,y:18.4*T});addThing({kind:'can',x:47*T,y:12.2*T});
-  addProp({kind:'table',x:CAMP-22,y:9.9*T,w:44,h:16,low:true});addThing({kind:'table',x:CAMP,y:9.9*T+22});
+  addThing({kind:'table',x:CAMP,y:PADY});
   /* training room */
   put('hay',10.2,19.6);put('hay',12.2,19.9);put('arrows',20.6,19.6);put('arrows',21.6,19.9);put('hay',21.6,10.3);grow('plant',9.6,10.2);grow('daisy',22.4,12.8);fire(10,9);fire(20,9);addThing({kind:'rack',x:15.8*T,y:18.6*T});
   /* trading grounds */
@@ -219,7 +222,7 @@ export function makeLobby(){
   /* workshop */
   put('furnace',58.4,25.9);addThing({kind:'forge',x:60.6*T,y:28*T+4});put('anvil',62.2,27);put('bench',65.6,26.6);put('quench',55.2,27.2);put('coal',54.6,24.95);put('parts',66.2,33.7);put('ingots',62.6,33.6);put('grind',54.2,33.4);put('ingots',56.6,33.8);put('sacks',67,29.4);grow('daisy',53.5,32);
   /* what lies on the floor and hangs on the walls: only the picture uses these */
-  L.rugs=[['oval',33.2*T,14.2*T,52,28,[[0,'#4a1f2c'],[2,'#b9655c'],[4,'#702f3a'],[12,'#cda250'],[13,'#702f3a'],[20,'#95434a']]],['',CAMP-22,12.2*T,44,92,'RD'],['',41.9*T,12.9*T,78,64,'BL'],['',57*T,14.6*T,8*T,40,'GN'],['',30.6*T,29.2*T,15.8*T,36,'PU'],['',59.4*T,30*T,70,32,'RD']];
+  L.rugs=[['oval',33.2*T,14.2*T,52,28,[[0,'#4a1f2c'],[2,'#b9655c'],[4,'#702f3a'],[12,'#cda250'],[13,'#702f3a'],[20,'#95434a']]],['',CAMP-22,13.1*T,44,78,'RD'],['',41.9*T,12.9*T,78,64,'BL'],['',57*T,14.6*T,8*T,40,'GN'],['',30.6*T,29.2*T,15.8*T,36,'PU'],['',59.4*T,30*T,70,32,'RD']];
   L.rings=[8,12.5,17].map(x=>[Math.round((x+3.3)*T),12.6*T+4]);L.soot=[[58.4*T,27*T],[62.2*T,27.2*T]];
   L.wall=[['lights',29.2*T,9*T,1],['lights',35.2*T,9*T,1],['painting',36*T,9*T],['shields',12.8*T,9*T],['window',15.8*T,9*T],['shields',18.8*T,9*T],['lights',57.8*T,9*T,3],['window',59*T,9*T],['window',63.2*T,9*T],...CIDS.map((_,i)=>i===2?null:['banner',(32+i*3.25)*T,25*T,[0,5,2,3,1][i]]).filter(Boolean),['tools',65.2*T,24*T],['plan',61.6*T,24*T],['window',55*T,24*T]];
   L.lights=[[33*T,10*T,120],[CAMP,10.4*T,85],[44*T,14*T,110],[31*T,17*T,70],[10.5*T,9.5*T,105],[20.5*T,9.5*T,105],[15.8*T,17*T,95],[60.5*T,12.4*T,130],[55*T,11*T,70],[66*T,12*T,70],[60.5*T,18*T,70],[29.5*T,25.5*T,90],[47.5*T,25.5*T,90],[CAMP,27*T,100],[58*T,25.5*T,120],[63*T,27*T,110],[60*T,32*T,80],[25.5*T,15*T,40],[50.5*T,15*T,40],[CAMP,22*T,40],[50*T,29*T,40]];

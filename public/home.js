@@ -122,9 +122,25 @@ export function drawFurn(p) {
 /* a cat, asleep by the fire. Its side rises and falls, and an ear twitches now and then */
 const CATS = {}, napper = l => CATS[l] ||= (([, m]) => [0, 1].map(k => outlined(22, 13, () => { const y = 3 - k; r(3, y + 2, 15, 8 + k, m.a); r(5, y, 11, 3, m.a); r(5, y, 9, 1, m.c || m.a); for (const x of [8, 11, 14]) r(x, y, 1, 4, m.b); r(1, 5, 7, 6, m.a); r(1, 3, 2, 2, m.a); r(5, 3, 2, 2, m.a); r(2, 8, 2, 1, INK); r(5, 8, 2, 1, INK); r(4, 10, 14, 1, m.b); r(16, 6, 4, 4, m.b); r(8, 10, 9, 1, m.c || m.a) })))(PETPIC.cat[l]);
 export function drawCanSpot(t) { if (G.me?.can) return; r(t.x - 6, t.y, 13, 2, 'rgba(20,16,28,.3)'); pic(CAN, t.x - 10, t.y - 14) }
+/* the teleporter: a ring of old stones set into the floor, with runes that light up in turn */
+let PAD = null;
+const padArt = () => PAD ||= mk(66, 48, () => {
+  oval(33, 24, 32, 22, [[0, INK], [1, '#5a4c60'], [2, '#8d7d92'], [3, '#75667c'], [8, '#4a3d52'], [9, INK], [10, '#1d3440'], [12, '#23485a'], [17, '#1d3440'], [18, '#2c6478'], [19, '#1b3a4a']]);
+    for (let i = 0; i < 16; i++) { const a = (i + .5) / 16 * Math.PI * 2; for (let q = 0; q < 6; q++) r(33 + Math.cos(a) * (31 - q), 24 + Math.sin(a) * (21 - q), 1, 1, '#4a3d52') }
+    for (const [x, y] of [[6, 18], [52, 9], [14, 40], [58, 30]]) { r(x, y, 2, 1, '#6fa04a'); r(x + 1, y + 1, 2, 1, '#4f7a3a') }
+});
+const RUNES = ['x.x|.x.|x.x', 'xx.|.xx|.x.', '.x.|xxx|.x.', 'x..|xxx|..x', 'xxx|x..|xxx', '.xx|x..|.xx', 'x.x|xxx|x.x', 'xx.|x.x|xx.'].map(s => s.split('|'));
+function drawPad(d) {
+  const t = W.time, x = d.x, y = d.y, near = G.me && Math.hypot(G.me.x - x, (G.me.y - y) * 1.45) < 30;
+  pic(padArt(), x - 33, y - 24);
+  RUNES.forEach((R, i) => { const a = i / 8 * Math.PI * 2 - Math.PI / 2, X = Math.round(x + Math.cos(a) * 18), Y = Math.round(y + Math.sin(a) * 9.5), on = near || Math.floor(t * 3) % 8 === i; R.forEach((s, j) => [...s].forEach((ch, k) => { if (ch === 'x') r(X + k - 1, Y + j - 1, 1, 1, on ? '#d5f6ff' : '#5aa8c0') })) });
+  const pulse = .5 + .5 * Math.sin(t * 2.4); c.globalAlpha = .16 + .12 * pulse + (near ? .15 : 0); for (let j = -5; j <= 5; j++) { const h = Math.floor(Math.sqrt(1 - (j / 5.5) ** 2) * 11); r(x - h, y + j, h * 2, 1, '#8fe0f8') } c.globalAlpha = 1;
+  r(x - 1, y - 3, 2, 7, '#8fe0f8'); r(x - 4, y - 1, 8, 2, '#8fe0f8'); r(x - 1, y - 1, 2, 2, '#ffffff');
+  for (let i = 0; i < 7; i++) { const q = (t * (near ? .8 : .4) + i / 7) % 1, a = i * 2.4; c.globalAlpha = (1 - q) * .9; r(x + Math.cos(a) * (9 + i % 3 * 4), y + Math.sin(a) * 6 - q * (near ? 34 : 20), 1, 2, i % 2 ? '#8fe0f8' : '#ffffff') } c.globalAlpha = 1;
+}
 export function drawDeco(d) {
   if (d.k === 'cat') { if (G.acct?.pet === 'cat') return;  r(d.x - 9, d.y - 1, 19, 3, 'rgba(20,16,28,.3)'); pic(napper(lookOf(G.acct, 'cat'))[Math.sin(W.time * 1.6) > 0 ? 1 : 0], d.x - 11, d.y - 12); const u = (W.time * .3) % 1; if (u < .7) { c.globalAlpha = 1 - u; r(d.x - 9 - u * 4, d.y - 14 - u * 12, 3, 1, '#efe0c0'); r(d.x - 8 - u * 4, d.y - 13 - u * 12, 1, 1, '#efe0c0'); r(d.x - 9 - u * 4, d.y - 12 - u * 12, 3, 1, '#efe0c0'); c.globalAlpha = 1 } }
-  if (d.k === 'lantern') { const s = Math.round(Math.sin(W.time * 1.3 + d.x) * 1); r(d.x, d.y - 60, 1, 14, MT[0]); r(d.x - 4 + s, d.y - 47, 9, 12, INK); r(d.x - 3 + s, d.y - 46, 7, 2, MT[2]); r(d.x - 3 + s, d.y - 44, 7, 7, '#f0b050'); r(d.x - 1 + s, d.y - 43, 3, 5, '#ffeeb0'); r(d.x - 3 + s, d.y - 37, 7, 1, MT[2]); c.globalAlpha = .1; disc(d.x + s, d.y - 41, 17, '#ffb858'); c.globalAlpha = 1 }
+  if (d.k === 'pad') drawPad(d);
 }
 
 /* ---------- painted once into the floor picture ---------- */

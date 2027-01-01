@@ -12,6 +12,14 @@ export const RANKS=Object.keys(RAR);
 export const WIDS=Object.keys(WEAPONS);
 for(const id of WIDS){const w=WEAPONS[id];w.id=id;w.e=w.e||0;w.kb=w.kb??50;w.num=w.num||1;w.len0=Math.max(...w.a.map(q=>q.length));w.R=Math.ceil(Math.max(w.len0-w.g[0],w.g[0],w.g[1],w.a.length-w.g[1])*1.12)+3}
 
+/* ---------- bare hands: what someone with a ranged weapon uses on an enemy right in front of them. Quick and free, about half as strong as the weapon ---------- */
+const FISTS={};[.9,1.3,1.9,2.7,3.8,5.6,6.4].forEach((d,i)=>FISTS[RANKS[i]]={id:'fist',fist:true,t:'melee',rar:RANKS[i],d,cd:.2,range:25,arc:1.2,kb:45,e:0,num:1,col:['#ffffff','#f0c49a']});
+/* what a hero is hitting with right now */
+export const inHand=h=>{const w=WEAPONS[h.slots[h.cur]];return h.fist&&h.sw>=0?FISTS[w.rar]:w};
+const FISTR=15;
+export const upClose=h=>{const w=WEAPONS[h.slots[h.cur]];return w.t!=='melee'&&W.mobs.some(m=>{if(m.dead||m.under||m.safe)return false;const v=view(m,h.lag),dx=v.x-h.x,dy=v.y-h.y,d=Math.hypot(dx,dy);return d<m.rad+FISTR&&(d<9||Math.abs(angDiff(Math.atan2(dy,dx),h.aim))<1.25)})};
+function punch(h){const w=WEAPONS[h.slots[h.cur]];h.fist=1;h.twice=false;h.chg=0;h.cd=Math.max(h.cd,.1);h.sw=0;h.swT=FISTS[w.rar].cd;if(!W.mute)h.struck=new Set();h.fired=false;h.side=-(h.side||1);sfx('swing',.5)}
+
 /* ---------- which rarity drops: the deeper, the rarer. luck counts like being deeper ---------- */
 function rollRarity(n,luck=0){
   const q=n+luck*9,w=[['common',Math.max(3,62-6.5*q)],['uncommon',Math.max(10,29-.9*q)],['rare',9+1.7*q],['epic',2+1.5*q],['mythic',Math.max(0,.75*(q-2))],['legendary',Math.max(.1,.45*(q-4))]];
@@ -39,7 +47,7 @@ export const view=(m,lag)=>W.client?m.v:lag&&m.past?m.past[Math.max(0,m.past.len
 export function afford(h,w){if(!w.e||freeEnergy(h)||h.en>=costOf(h,w))return true;h.cd=.35;feel('num',h.x,h.y-32,'No energy','#8fe0f8');return false}
 /* pull: how far a charged weapon was held, 0 to 1 */
 export function attack(h,pull=1){
-  const w=WEAPONS[h.slots[h.cur]];if(h.cd>0||h.state!=='ok')return;h.pw=pull;
+  const w=WEAPONS[h.slots[h.cur]];if(h.state!=='ok')return;if(h.sw<0&&h.chg<=0&&!(w.charge&&pull>0)&&upClose(h)){punch(h);return}if(h.cd>0||h.fist&&h.sw>=0)return;h.fist=0;h.pw=pull;
   if(w.e&&!freeEnergy(h)&&!(w.per&&(h.shotN=(h.shotN||0)+1)%w.per&&h.en>=costOf(h,w))){if(!afford(h,w))return;h.en-=costOf(h,w)}
   h.cd=w.cd;const twice=has(h,'echo')&&(h.atkN=((h.atkN||0)+1)%5)===0;h.twice=twice;
   if(w.t==='melee'){h.sw=0;h.swT=Math.min(.3,w.cd*.88);if(!W.mute)h.struck=new Set();h.fired=false;h.side=w.alt?-(h.side||1):1;sfx('swing',w.cd>.5?1.3:.8);return}
@@ -89,7 +97,7 @@ function aimSpot(h,max){const a=h.aim,d=h.aimD?clamp(h.aimD,20,max):max*.8;
 
 /* melee hits, run every step of a swing */
 export function swing(h,dt){
-  const w=WEAPONS[h.slots[h.cur]];h.sw+=dt*h.rate;const q=h.sw/h.swT;
+  const w=inHand(h);h.sw+=dt*h.rate;const q=h.sw/h.swT;
   if(q>.16&&q<.62){
     if(!W.mute)reach(h,w);
     if(!h.fired&&q>.3){h.fired=true;if(!W.mute)follow(h,w)}

@@ -53,6 +53,7 @@ const kneelFrame=(L,d)=>mk(HW,HH,()=>{spr(CLOAK,6,24,L.pal);spr(L.head,7+(L.hx||
   const s=(L.pal.s||P.s),y=24+d-3;r(12,y,1,2,s);r(16,y,1,2,s);r(11,y+1,3,1,INK);r(15,y+1,3,1,INK)});
 /* every character in every skin, made the first time it is seen */
 const FRAMES={};
+export const skinOf=(who,skin)=>SKINART[who]?.[skin]?.pal.s||LOOKS[who].pal.s||P.s;
 export function frames(who,skin=0){const k=who+skin;if(FRAMES[k])return FRAMES[k];const o=LOOKS[who],q=SKINART[who]?.[skin],L=q?{...o,pal:{...o.pal,...q.pal},on:q.on}:o;
   return FRAMES[k]={walk:CYC.map((_,f)=>setOf(bodyFrame(L,f,BOB[f]))),idle:[0,1].map(b=>setOf(bodyFrame(L,-1,b))),kneel:[0,1,2].map(d=>setOf(kneelFrame(L,d)))}}
 export const GHOSTS={blue:frames('rogue').walk.map(p=>p[0].map(q=>tint(q,'#8fe0f8'))),black:frames('assassin').walk.map(p=>p[0].map(q=>tint(q,'#1a1622'))),violet:frames('assassin').walk.map(p=>p[0].map(q=>tint(q,'#4b3a7a')))};

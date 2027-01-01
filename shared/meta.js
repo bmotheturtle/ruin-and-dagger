@@ -24,7 +24,9 @@ export const SKINS = {
 
 /* ---------- crafting: find a weapon often enough in runs, then build one for the next run ---------- */
 export const PARTS = { iron: 'Iron scrap', bone: 'Old bone', gear: 'Brass gear', crystal: 'Crystal shard', core: 'Ancient core' };
-export const NEED = { common: 6, uncommon: 6, rare: 6, epic: 5, mythic: 5, legendary: 5, unique: 4 };
+/* how often a weapon must be found before it can be crafted: the harder it is to come across, the fewer. Unique ones come from bosses only */
+export const NEED = { common: 10, uncommon: 9, rare: 7, epic: 5, mythic: 3, legendary: 2, unique: 3 };
+const NEED1 = { common: 6, uncommon: 6, rare: 6, epic: 5, mythic: 5, legendary: 5, unique: 4 }; // version 1 accounts: what was learned then is kept
 const OLDNEED = { common: 2, uncommon: 2, rare: 3, epic: 3, mythic: 4, legendary: 4, unique: 3 }; // what it used to be: recipes learned back then are kept
 export const knows = (a, id) => a.know.includes(id) || (a.found[id] || 0) >= NEED[WEAPONS[id].rar];
 const COST = { common: [15, 3, 0], uncommon: [30, 5, 0], rare: [55, 8, 0], epic: [90, 12, 0], mythic: [140, 16, 1], legendary: [220, 22, 2], unique: [260, 20, 3] };
@@ -36,7 +38,7 @@ export function craftCost(id) {
 }
 
 /* ---------- accounts ---------- */
-export const newAccount = () => ({ cash: 0, who: 'rogue', chars: ['rogue'], ups: {}, ab2: [], ab: {}, skins: {}, skin: {}, found: {}, parts: { iron: 0, bone: 0, gear: 0, crystal: 0, core: 0 }, carry: null, run: null, know: [], xp: 0, wins: 0, pet: null, look: {}, garden: {}, quests: null, freebie: false });
+export const newAccount = () => ({ cash: 0, who: 'rogue', chars: ['rogue'], ups: {}, ab2: [], ab: {}, skins: {}, skin: {}, found: {}, parts: { iron: 0, bone: 0, gear: 0, crystal: 0, core: 0 }, carry: null, run: null, know: [], xp: 0, wins: 0, pet: null, look: {}, garden: {}, quests: null, freebie: false, v: 2 });
 /* saved data from any older version becomes a complete account */
 export function readAccount(json, old = {}, stats = null) {
   const a = newAccount(); let o = null; try { o = json ? JSON.parse(json) : null } catch { /* unreadable: start from what else is known */ }
@@ -48,6 +50,7 @@ export function readAccount(json, old = {}, stats = null) {
     a.xp = Math.round((stats?.kills || 0) * XP.kill + (stats?.runs || 0) * 30 + a.wins * XP.win + (a.chars.length - 1) * XP.char + a.ab2.length * XP.ability + Object.values(a.ups).reduce((s, n) => s + XP.up.slice(0, n).reduce((q, v) => q + v, 0), 0));
     if (a.know.length) a.xp = Math.max(a.xp, xpAt(5)); // nobody loses the workshop they were already using
   }
+  if (o && (o.v || 1) < 2) { for (const id in a.found) if (WEAPONS[id] && a.found[id] >= NEED1[WEAPONS[id].rar] && !a.know.includes(id)) a.know.push(id); a.v = 2 }
   if (a.pet && !Object.hasOwn(PETS, String(a.pet))) a.pet = null;
   const look = {}; for (const k in PETS) { const i = a.look?.[k]; if (Number.isInteger(i) && PETS[k].looks[i]?.[1] <= lvl(a)) look[k] = i } a.look = look;
   return a;
@@ -56,7 +59,7 @@ export function readAccount(json, old = {}, stats = null) {
 export function cashIn(a, run, win) {
   const cleared = win ? 15 : run.n, cash = cashFor(run.gold, cleared, win, !!run.bad), learned = [], was = lvl(a), xp = runXp(run, cleared, win, run.bad), lv0 = was; a.cash += cash; a.run = null; a.freebie = false; if (win) a.wins++; gain(a, xp);
   for (const p in run.haul.parts) if (PARTS[p]) a.parts[p] += run.haul.parts[p];
-  for (const id in run.haul.found) if (WEAPONS[id]) { const was = a.found[id] || 0, now = a.found[id] = was + run.haul.found[id], need = NEED[WEAPONS[id].rar]; if (was < need && now >= need && !a.know.includes(id)) learned.push(id) }
+  for (const id in run.haul.found) if (WEAPONS[id]) { const was = a.found[id] || 0, now = a.found[id] = was + run.haul.found[id], need = NEED[WEAPONS[id].rar]; if (was < need && now >= need && !a.know.includes(id)) { learned.push(id); a.know.push(id) } }
   return { cash, coins: run.gold, parts: { ...run.haul.parts }, learned, xp, level0: lv0, newLevel: lvl(a), unlocked: unlockedBetween(lv0, lvl(a)) };
 }
 export { freshQuests };

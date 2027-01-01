@@ -1,7 +1,7 @@
 /* Draws the world and everything on the screen. Nothing here changes the game. */
 import { RAR, WEAPONS, costOf, pivot } from '/shared/weapons.js';
 import { GAPS, GAPW, L, TAU, W, clamp, pick, rnd } from '/shared/state.js';
-import { ABICON, ANVIL, BADGE, BARREL, CASH, CHESTART, COIN, COINS, CRATE, CROWN, CRYSB, CRYSP, DEADTREE, ENCHUNK, EPOT, GEM, GHOSTS, GOLDCHUNK, GRAVE, HEART, HPOT, ICEROCK, PARTART, PINE, SHIELDI, SKULL, buffPic, drawRot, frames, icon, mobArt, pillar, treeArt } from '/art.js';
+import { skinOf, ABICON, ANVIL, BADGE, BARREL, CASH, CHESTART, COIN, COINS, CRATE, CROWN, CRYSB, CRYSP, DEADTREE, ENCHUNK, EPOT, GEM, GHOSTS, GOLDCHUNK, GRAVE, HEART, HPOT, ICEROCK, PARTART, PINE, SHIELDI, SKULL, buffPic, drawRot, frames, icon, mobArt, pillar, treeArt } from '/art.js';
 import { G, INK, P, SAFE, SET, VH, VW, begin, c, cam, disc, label, look, mk, pic, pline, r, ringPx, snap, sub, sx_, sy_, text, textW, tint } from '/draw.js';
 import { aimOf } from '/shared/mobs.js';
 import { CAMP, FL, LQ, T, WL, cell, fights, stageName, thash } from '/shared/world.js';
@@ -15,8 +15,14 @@ import { abOf, abWait, freeEnergy, nearItem, priceFor } from '/shared/heroes.js'
 const glowOf=h=>!(h.chg>0)?0:h.chg>=1?(Math.floor(W.time*12)%2?.75:.3):h.chg*.35;
 /* where in its swing a blade is: pulls back to -A, sweeps to A, comes home */
 const swingAt=(q,A)=>q<.18?-A*(q/.18):q<.52?-A+2*A*((q-.18)/.34):q<1?A*(1-(q-.52)/.48):0;
+/* bare hands: a quick jab from either side with a small arc behind it. The weapon is put away meanwhile */
+function drawPunch(h){
+  const q=h.sw/h.swT,dir=(h.flip?-1:1)*(h.side||1),x=Math.round(h.x),y=Math.round(h.y)-8,out=q<.3?q/.3:q<.6?1:1-(q-.6)/.4,a=h.aim+(.75-1.1*Math.min(1,q/.5))*-dir,R=6+10*out;
+  if(q>.15&&q<.85){c.globalAlpha=q>.55?.5:.95;for(let k=0;k<1.5;k+=.05){const b=a-k*dir,z=Math.ceil(3*(1-k/1.5));for(let j=0;j<z;j++)r(x+Math.cos(b)*(R+2-j),y+Math.sin(b)*(R+2-j),1,1,j?'#f8d878':'#ffffff')}c.globalAlpha=1}
+  const X=Math.round(x+Math.cos(a)*R),Y=Math.round(y+Math.sin(a)*R),s=skinOf(h.who,h.skin||0);r(X-3,Y-2,6,5,INK);r(X-2,Y-3,4,7,INK);r(X-2,Y-2,4,5,s);r(X-2,Y-2,4,1,'#ffffff55')}
 function drawWeapon(h){
   const id=h.slots[h.cur],w=WEAPONS[id],flip=h.flip;if(!w)return;
+  if(h.fist&&h.sw>=0)return drawPunch(h);
   if(w.t==='melee'){
     /* the grip stays put for the whole attack, and the trail is drawn from that same grip, so it always follows the blade */
     const q=h.sw>=0?h.sw/h.swT:-1,dir=(flip?-1:1)*(h.side||1),A=Math.min(1.5,w.arc),p=pivot(h,h.aim,false),tip=w.len0-w.g[0];let a=q<0?h.aim+.1*(flip?-1:1):h.aim,out=1;
@@ -147,10 +153,6 @@ function drawProp(p){
   else if(p.kind==='chunk'){shade(x+17,b,38,4);const s=p.fl>0?rnd(-1,1):0;pic((p.chunk==='gold'?GOLDCHUNK:ENCHUNK)[p.fl>0?1:0][0],x-3+s,b-33);const k=Math.floor(W.time*3)%5;if(k<3){r(x+6+k*9,b-24+k*3,1,3,'#fff');r(x+5+k*9,b-23+k*3,3,1,'#fff')}}
   else if(p.kind==='counter'){shade(x+30,b,62);r(x-1,y-8,62,p.h+8,INK);r(x,y-7,60,6,'#a87448');r(x,y-7,60,1,'#d0a070');r(x,y,60,p.h-1,'#6a452e');for(let i=0;i<6;i++)r(x+4+i*10,y+1,1,p.h-3,'#4a3020');pic(HPOT,x+6,y-16);pic(EPOT,x+16,y-16);pic(COIN,x+46,y-13)}
   else if(p.kind==='furn')drawFurn(p);
-  else if(p.kind==='table'){const m=x+p.w/2;shade(m,b+1,46,4);disc(m,y+4,1,INK);for(let j=-9;j<=9;j++){const h=Math.floor(Math.sqrt(1-(j/9.5)**2)*24);r(m-h-1,y+j,h*2+2,1,INK);if(Math.abs(j)<9)r(m-h,y+j,h*2,1,j<-5?'#b89098':'#7c5a5e')}
-    r(m-4,y+9,8,9,INK);r(m-3,y+9,6,8,'#6a452e');r(m-11,y+15,22,4,INK);r(m-10,y+15,20,3,'#6a452e');
-    c.globalAlpha=.3+.12*Math.sin(W.time*3);disc(m,y-1,13,'#8fe0f8');c.globalAlpha=1;ringPx(m,y,17,'#8fe0f8',4,Math.floor(W.time*16),.42);ringPx(m,y,11,'#ffffff',3,Math.floor(-W.time*12),.42);
-    for(let i=0;i<6;i++){const q=(W.time*.55+i/6)%1,a=i*1.9+W.time*1.3;r(m+Math.cos(a)*13*(1-q*.6),y-2+Math.sin(a)*5-q*30,1,2,i%2?'#8fe0f8':'#ffffff')}const bob=Math.round(Math.sin(W.time*2)*2);r(m-3,y-20+bob,6,10,INK);r(m-5,y-18+bob,10,6,INK);r(m-2,y-19+bob,4,8,'#8fe0f8');r(m-4,y-17+bob,8,4,'#3f86d0');r(m-1,y-18+bob,2,5,'#ffffff')}
   else{const k=p.look,m=x+p.w/2;shade(m,b,18);
     if(k==='autumn')pic(treeArt('#b8472a','#d8672e','#f0953e'),m-12,b-35);else if(k==='green')pic(treeArt('#2f6a44','#4f8a4a','#7cba5c'),m-12,b-35);else if(k==='pine')pic(thash(p.x,p.y)<35?ICEROCK:PINE,m-(thash(p.x,p.y)<35?10:12),b-(thash(p.x,p.y)<35?25:36));else if(k==='crystal')pic(thash(p.x,p.y)<50?CRYSP:CRYSB,m-10,b-25);else if(k==='anvil')pic(ANVIL,m-10,b-17);else if(thash(p.x,p.y)<45)pic(DEADTREE,m-14,b-34);else pic(GRAVE,m-8,b-19)}
 }
@@ -226,7 +228,7 @@ function drawWorld(){
   const D=[];const add=(y,f)=>D.push([y,f]);
   for(const p of L.props)if(vis(p.x,p.y,60))add(p.kind==='counter'?p.y+p.h:p.y+p.h,()=>drawProp(p));
   if(L.keeper){const k=L.keeper;add(k.y,()=>{shade(k.x,k.y,14);pic(frames('keeper').idle[Math.floor(W.time*2)%2][0][(G.me?.x||0)<k.x-10?1:0],k.x-13,k.y-31)})}
-  for(const d of L.deco||[])if(vis(d.x,d.y))add(d.y,()=>drawDeco(d));
+  for(const d of L.deco||[])if(vis(d.x,d.y))add(d.k==='pad'?-1e9:d.y,()=>drawDeco(d));
   for(const g of L.gates)add(g.h?(g.y+1)*T-2:(g.y+1.4)*T,()=>drawGate(g));
   for(const t of L.things)if(vis(t.x,t.y))add(t.kind==='portal'?t.y-14:t.y,()=>drawThing(t));
   for(const i of W.items)if(vis(i.x,i.y))add(i.y,()=>sub(i.x,i.y,()=>drawItem(i)));
@@ -310,7 +312,7 @@ function miniMap(){
     const I=MI[q.type==='fight'?(q.seen&&!done?'fight':''):done&&(q.type==='elite'||q.type==='boss')?'':q.type];if(I&&!here){const a=x-2,b=y-(I.length>>1);c.globalAlpha=q.seen?1:.65;I.forEach((s,j)=>{for(let i=0;i<5;i++)if(s[i]!=='.')r(a+i,b+j,1,1,MC[s[i]])});c.globalAlpha=1}
     if(here&&G.me&&q.x0!==undefined){const u=clamp((G.me.x/T-q.x0)/(q.x1-q.x0+1),0,1),v=clamp((G.me.y/T-q.y0)/(q.y1-q.y0+1),0,1);if(Math.floor(W.time*3)%4)r(l+Math.round(u*(w-2)),t+Math.round(v*(h-2)),2,2,'#ffe58a')}}}
 /* what the button would do */
-const verbOf=it=>it.price?'Buy':it.kind==='can'&&G.me.can?'Put back':it.verb||'Grab';
+const verbOf=it=>it.price?'Buy':it.kind==='can'&&G.me.can?'Put back':it.verb||(it.type==='weapon'?'Grab':'Drink');
 /* placing the touch buttons: every button as a labelled ring, the chosen one bright */
 function drawEdit(){
   const u=ui();c.globalAlpha=.6;r(-SAFE.l,-SAFE.t,VW,VH,'#0f0b14');c.globalAlpha=1;
@@ -321,7 +323,7 @@ export function draw(){
   const sx=G.shake>.5?snap(rnd(-G.shake,G.shake)*.6):0,sy=G.shake>.5?snap(rnd(-G.shake,G.shake)*.6):0;look(cam.x-VW/2,cam.y-VH/2);cam.ox=snap(cam.x-VW/2);cam.oy=snap(cam.y-VH/2);
   r(0,0,VW,VH,L.theme.void);c.save();c.translate(-cam.ox+sx,-cam.oy+sy);drawWorld();
   const it=G.phase==='play'&&G.me?.state==='ok'?nearItem(G.me):null;
-  if(it&&!G.me.sit){const x=it.x,w=it.type==='weapon'?WEAPONS[it.id]:null,y=it.y-(it.kind==='hero'?56:it.kind==='table'?64:it.kind==='portal'?40:it.kind==='forge'?52:it.kind==='board'?58:it.kind==='seat'||it.kind==='stash'?44:it.kind==='plant'?50:36);
+  if(it&&!G.me.sit){const x=it.x,w=it.type==='weapon'?WEAPONS[it.id]:null,y=it.y-(it.kind==='hero'?56:it.kind==='table'?34:it.kind==='portal'?40:it.kind==='forge'?52:it.kind==='board'?58:it.kind==='seat'||it.kind==='stash'?44:it.kind==='plant'?50:36);
     if(!w)text(it.label||(it.type==='hpot'?'Health potion':'Energy potion'),x,y-(G.touch?0:9),'#f0c750');
     if(!G.touch)text('E: '+verbOf(it),x,y)}
   c.restore();look(0,0);c.save();c.translate(SAFE.l,SAFE.t);G.phase==='edit'?drawEdit():hud(it);c.restore();if(G.fade>0){c.globalAlpha=clamp(G.fade,0,1);r(0,0,VW,VH,'#0c0a12');c.globalAlpha=1}}

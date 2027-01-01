@@ -98,6 +98,12 @@ export function compare(id,held,swap,sale){
   box.className=a?'':'one';box.hidden=false}
 /* ---------- player level ---------- */
 const lvBar=(a,cls='')=>{const l=lvl(a),from=xpAt(l),to=xpAt(l+1);return div('lv '+cls,el('b',{},'Level '+l),barOf((a.xp-from)/(to-from)),el('small',{},a.xp-from+'/'+(to-from)+' XP'))};
+const questTime=()=>{const ms=(Math.floor((Date.now()+10.5*36e5)/864e5)+1)*864e5-10.5*36e5-Date.now(),h=Math.floor(ms/36e5);return'New in '+(h?h+' h':Math.max(1,Math.floor(ms/6e4))+' min')};
+/* one sheet of paper for each quest. xp: how much, with a small star */
+function questNotes(a){
+  const l=openQuests(a).map((q,i)=>{const Q=QUEST(q.i),done=q.have>=Q.n;return div('note n'+i+(q.got?' got':done?' done':''),el('i',{class:'pin'}),el('p',{},Q.s),div('ql',barOf(q.have/Q.n),el('small',{},q.have+'/'+Q.n)),
+    div('pay',el('span',{class:'xp'},'+'+Q.xp+' XP'),cash(Q.cash)),q.got?el('b',{class:'stamp'},'Done'):done?btn('Collect',()=>net.send({t:'buy',k:'quest',i}),'go'):null)});
+  if(lvl(a)<QUEST3)l.push(div('note n2 blank',el('i',{class:'pin'}),el('p',{},'One more quest opens at level '+QUEST3)));return div('notes',l)}
 const petPic=(k,l,z)=>big(petArt(k,l)[0][0][0],z);
 /* the bar on top of the screen while the touch buttons are being moved */
 export function editBar(on=true){
@@ -109,7 +115,7 @@ let forgePick=null,forgeTab='Ready',rackPick=null,rackTab='All',heroTab='up',pro
 /* ---------- between levels ---------- */
 let load=null;
 const BIGS={autumn:()=>treeArt('#b8472a','#d8672e','#f0953e'),green:()=>treeArt('#2f6a44','#4f8a4a','#7cba5c'),pine:()=>PINE,crystal:()=>CRYSB,anvil:()=>ANVIL,grave:()=>GRAVE};
-const TIPS=['Slip through the gaps in a shockwave.','Orange rooms are elite rooms: hard, but worth it.','Your shield comes back if you avoid hits for a moment.','Find a weapon a few times and you can craft it in the workshop.','Swap weapons when your energy runs low. Melee costs none.','Armoured enemies must lose their armour first.','Purple warning circles? Walk out, don\'t dash in.'.replace('Purple w','W'),'Point at a buff, or hold it, to read what it does.','Your pet can\'t be hurt. Let it scratch.','Daily quests are on the board in camp.','Coins turn into cash when the run ends. Deeper runs give more.','Party chests open when everyone stands on a plate.','Shelled enemies turn slowly. Get behind them.'];
+const TIPS=['Slip through the gaps in a shockwave.','Orange rooms are elite rooms: hard, but worth it.','Your shield comes back if you avoid hits for a moment.','Find a weapon often enough and you can craft it. Rare ones need fewer finds.','Enemies right in front of you? Anyone with a ranged weapon uses bare hands.','Helpers pick up weapons you leave behind. Be quick if you want one.','Swap weapons when your energy runs low. Melee costs none.','Armoured enemies must lose their armour first.','Purple warning circles? Walk out, don\'t dash in.'.replace('Purple w','W'),'Point at a buff, or hold it, to read what it does.','Your pet can\'t be hurt. Let it scratch.','Daily quests are on the board in camp.','Coins turn into cash when the run ends. Deeper runs give more.','Party chests open when everyone stands on a plate.','Shelled enemies turn slowly. Get behind them.'];
 function scene(th){ /* your party walking through the next place */
   const t=THEMES[th],boss=load.n%5===4,WID=300,H=boss?108:52,cn=el('canvas',{width:WID,height:H,class:'scene'}),x=cn.getContext('2d'),F=H-14;x.imageSmoothingEnabled=false;
   const strip=mk(192,H,()=>{r(0,0,192,H,t.void);r(0,F-22,192,16,t.wf);for(let i=0;i<12;i++){r(i*16,F-22,15,2,t.cl);r(i*16+(i%2)*8,F-14,1,8,t.cd)}r(0,F-6,192,20,t.f);for(let i=0;i<12;i++){r(i*16,F-6,1,20,t.fl);if(i%3===0)r(i*16+1,F+2,15,6,t.fa)}r(0,F-6,192,2,'rgba(20,16,28,.35)');r(0,F+2,192,1,t.fl)});
@@ -180,10 +186,11 @@ export function menu(kind,note='',what){
       old&&el('p',{class:'dim'},'Your saved run ('+stageName(old.n)+') turns into ',cash(old.cash)),
       bad,alone?[el('h2',{},'Helper'),pickRow,el('small',{class:'dim'},'With a helper you revive each other, but get no Last stand.')]:el('p',{class:'dim'},'Everyone in the party goes together.'))],
       {...X,foot:[btn('Teleport',()=>{G.phase='play';hide();net.send({t:'go',helper:alone?helper:null,bad:!!SET.bad&&(G.acct?.wins||0)>0})},'go')]})}
+  if(kind==='board'&&G.acct){ /* the quest board in camp: a wooden board with today's quests pinned to it */
+    G.phase='pause';again=['board'];panel('Quest board',[questNotes(G.acct)],{x:resume,note,right:el('span',{class:'left'},questTime()),cls:'board'})}
   if(kind==='profile'&&G.acct){ /* level, unlocks, daily quests and pets */
     if(G.me)G.phase='pause';if(what)profTab=what;again=['profile'];const a=G.acct,l=lvl(a),out=()=>G.me&&back!=='pause'?resume():menu(back);if(what)back=G.me?'':'title';let main;
-    if(profTab==='quests'){const open=openQuests(a),ms=(Math.floor((Date.now()+10.5*36e5)/864e5)+1)*864e5-10.5*36e5-Date.now(),h=Math.floor(ms/36e5);
-      main=[...open.map((q,i)=>{const Q=QUEST(q.i),done=q.have>=Q.n;return div('qs'+(q.got?' got':''),div('',el('span',{},Q.s),div('ql',barOf(q.have/Q.n),el('small',{},q.have+'/'+Q.n))),q.got?el('em',{},'Done'):done?btn('Collect',()=>net.send({t:'buy',k:'quest',i}),'go'):div('rw',el('small',{},Q.xp+' XP'),cash(Q.cash)))}),l<QUEST3&&el('p',{class:'dim'},'A third quest opens at level '+QUEST3),el('p',{class:'dim'},'New quests in '+(h?h+' h':Math.max(1,Math.floor(ms/6e4))+' min'))]}
+    if(profTab==='quests')main=[questNotes(a)];
     if(profTab==='unlocks')main=UNLOCKS.map(([n,t,d])=>div('up'+(l>=n?' got':''),el('b',{},l>=n?'✓':String(n)),el('span',{},t,el('small',{},d)),l>=n?null:el('small',{},'Level '+n)));
     if(profTab==='pets')main=[...Object.entries(PETS).flatMap(([k,P])=>[el('h2',{},P.n),div('heroes pets',P.looks.map(([n,at],i)=>{const has=l>=at,on=a.pet===k&&lookOf(a,k)===i,e=btn('',()=>net.send({t:'buy',k:'pet',p:on?null:k,l:i}),'hero'),pic=petPic(k,i,2);if(!has)pic.className='lock';
       e.append(pic,el('span',{},n),el('em',{},on?'With you':has?'':'Level '+at));e.setAttribute('aria-pressed',on);e.disabled=!has;tipOn(e,n+' '+P.n.split(' ').pop().toLowerCase(),has?P.d+'.':'You get this one at level '+at+'.',null);return e}))])];

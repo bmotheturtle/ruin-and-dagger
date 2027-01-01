@@ -90,7 +90,7 @@ function between(dt){ /* everyone else is drawn a few steps in the past, between
   for(const e of b.p){
     const[id,x1,y1,aim,f,walk,st,sT,sw,swT,side,kick,inv,fl,dash,rush,dx,dy,buff,bonus,rev,who,wid,hp,max,sh,maxSh,chg,veil,skin]=e;if(id===G.user.id){if(G.me)G.me.rev=rev;continue}
     const o=pa.get(id)||e,far=Math.hypot(o[1]-x1,o[2]-y1)>60?1:q,h=old.get(id)||{id,ghosts:[],gt:0,lt:0,wasDash:false,aim,slots:[null,null],cur:0,cd:0};if(!CIDS[who])continue;
-    list.push(Object.assign(h,{x:mix(o[1],x1,far),y:mix(o[2],y1,far),aim:turnMix(o[3],aim,far),flip:!!(f&1),moving:!!(f&2),bot:!!(f&4),sit:f>>3&7,can:!!(f&64),orbit:!!(f&128),walk:near===a?o[5]:walk,state:STATES[st],st:sT,sw:sw<0?-1:mix(o[8]<0||o[8]>sw?0:o[8],sw,q),swT,side,kick,inv,fl,dash,rush,dx,dy,buff,bonus,rev,who:CIDS[who],C:CHARS[CIDS[who]],slots:[WIDS[wid]||null,null],hp,max,sh,maxSh,chg,veil,skin,name:G.party?.members.find(m=>m.id===id)?.name||CHARS[CIDS[who]].n}))}
+    list.push(Object.assign(h,{x:mix(o[1],x1,far),y:mix(o[2],y1,far),aim:turnMix(o[3],aim,far),flip:!!(f&1),moving:!!(f&2),bot:!!(f&4),sit:f>>3&7,can:!!(f&64),orbit:!!(f&128),fist:f&256?1:0,walk:near===a?o[5]:walk,state:STATES[st],st:sT,sw:sw<0?-1:mix(o[8]<0||o[8]>sw?0:o[8],sw,q),swT,side,kick,inv,fl,dash,rush,dx,dy,buff,bonus,rev,who:CIDS[who],C:CHARS[CIDS[who]],slots:[WIDS[wid]||null,null],hp,max,sh,maxSh,chg,veil,skin,name:G.party?.members.find(m=>m.id===id)?.name||CHARS[CIDS[who]].n}))}
   W.heroes=list.filter(Boolean);
   const ta=new Map((a.u||[]).map(t=>[t[0],t])),was=new Map(W.turrets.map(t=>[t.id,t]));
   W.turrets=(b.u||[]).map(([id,x,y,hp,max,aim,fl,up])=>Object.assign(was.get(id)||{id},{x,y,hp,max,aim:turnMix(ta.get(id)?.[5]??aim,aim,q),fl,up}));
