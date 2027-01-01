@@ -1,7 +1,7 @@
 /* Everything that lasts between runs: cash, characters, upgrades, skins, weapon parts and crafting. Plus the buffs picked during a run.
    Prices and rules are here once, so the menus show exactly what the server will charge. */
 import { WEAPONS } from './arsenal.js';
-import { CRAFTLVL, PETS, XP, claimQuest, freshQuests, gain, levelOf, lvl, runXp, unlockedBetween, xpAt } from './profile.js';
+import { CRAFTLVL, PETS, XP, claimQuest, QUEST, freshQuests, gain, levelOf, lvl, openQuests, runXp, unlockedBetween, xpAt } from './profile.js';
 
 /* ---------- turning coins into cash. cleared: how many levels were finished ---------- */
 export const cashFor = (coins, cleared, win, bad = false) => (Math.round(coins * Math.min(.4, .15 + .02 * cleared)) + cleared * 4 + Math.floor(cleared / 5) * 15 + (win ? 75 : 0)) * (bad ? 2 : 1);
@@ -60,7 +60,7 @@ export function cashIn(a, run, win) {
 }
 export { freshQuests };
 /* what the player's own browser is told about their account */
-export const viewAccount = a => (freshQuests(a), { ...a, level: levelOf(a.xp), run: a.run && { n: a.run.n, who: a.run.who, party: !!a.run.party, bad: !!a.run.bad, cash: cashFor(a.run.gold, a.run.n, false, !!a.run.bad) } });
+export const viewAccount = a => (freshQuests(a), { ...a, quests: { day: a.quests.day, l: a.quests.l.map((q, i) => ({ ...q, ready: i < openQuests(a).length && !q.got && q.have >= QUEST(q.i).n })) }, level: levelOf(a.xp), run: a.run && { n: a.run.n, who: a.run.who, party: !!a.run.party, bad: !!a.run.bad, cash: cashFor(a.run.gold, a.run.n, false, !!a.run.bad) } });
 /* buying things in camp. Returns a sentence if it can't be done, otherwise changes the account */
 export function buy(a, m) {
   const who = m.who, has = a.chars.includes(who), pay = n => { if (a.cash < n) return 'Not enough cash.'; a.cash -= n; return null };

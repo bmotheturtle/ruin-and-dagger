@@ -1,16 +1,16 @@
 /* Ruin & Dagger in the browser: controls, guessing your own hero's next move, and drawing everyone else between
    two known moments. The server has the final say on everything that matters. */
-import { G, SAFE, SET, VH, VW, cam, cv, size, wakeSound } from '/draw.js';
+import { G, SAFE, SET, VH, VW, saveSet, cam, cv, size, wakeSound } from '/draw.js';
 import { WEAPONS, WIDS } from '/shared/weapons.js';
 import { CHARS, CIDS, STATES, findTarget, nearItem, newHero, updateHero } from '/shared/heroes.js';
 import { B, packInput, readInput } from '/shared/input.js';
 import { DT, L, TICK, W, angDiff, clamp, newState, use } from '/shared/state.js';
 import { FX, clearGuesses, fadeFx, isGone, isLit, known, news, setLate, settle, shoved, strike, trail } from '/fx.js';
 import { CAMP, blocked, dropProp, makeLevel, makeLobby, stageName, thing } from '/shared/world.js';
-import { draw, paintGround, ui } from '/render.js';
+import { PADS, draw, layKey, paintGround, rad, ui } from '/render.js';
 import { BOSS, KINDS, MOBS } from '/shared/mobs.js';
-import { roomAt, stepShots, stepThings, stepTimers } from '/shared/step.js';
-import { complain, hide, landed, loading, menu, pause, refresh, resume, shown } from '/menus.js';
+import { PETIDS, roomAt, stepShots, stepThings, stepTimers } from '/shared/step.js';
+import { buffTip, compare, complain, editBar, hide, hideTip, landed, loading, menu, pause, refresh, resume, shown } from '/menus.js';
 import { Net, api } from '/net.js';
 let seq=0,pending=[],outbox=[],taps=0,acc=0,prev={x:0,y:0},err={x:0,y:0},snaps=[],clock=0,live=false,ping=null,fps=0,known4=new Map();
 const tap=b=>{if(G.phase==='play'&&G.mine?.state==='ok')taps|=b};
@@ -90,10 +90,11 @@ function between(dt){ /* everyone else is drawn a few steps in the past, between
   for(const e of b.p){
     const[id,x1,y1,aim,f,walk,st,sT,sw,swT,side,kick,inv,fl,dash,rush,dx,dy,buff,bonus,rev,who,wid,hp,max,sh,maxSh,chg,veil,skin]=e;if(id===G.user.id){if(G.me)G.me.rev=rev;continue}
     const o=pa.get(id)||e,far=Math.hypot(o[1]-x1,o[2]-y1)>60?1:q,h=old.get(id)||{id,ghosts:[],gt:0,lt:0,wasDash:false,aim,slots:[null,null],cur:0,cd:0};if(!CIDS[who])continue;
-    list.push(Object.assign(h,{x:mix(o[1],x1,far),y:mix(o[2],y1,far),aim:turnMix(o[3],aim,far),flip:!!(f&1),moving:!!(f&2),bot:!!(f&4),walk:near===a?o[5]:walk,state:STATES[st],st:sT,sw:sw<0?-1:mix(o[8]<0||o[8]>sw?0:o[8],sw,q),swT,side,kick,inv,fl,dash,rush,dx,dy,buff,bonus,rev,who:CIDS[who],C:CHARS[CIDS[who]],slots:[WIDS[wid]||null,null],hp,max,sh,maxSh,chg,veil,skin,name:G.party?.members.find(m=>m.id===id)?.name||CHARS[CIDS[who]].n}))}
+    list.push(Object.assign(h,{x:mix(o[1],x1,far),y:mix(o[2],y1,far),aim:turnMix(o[3],aim,far),flip:!!(f&1),moving:!!(f&2),bot:!!(f&4),sit:f>>3&7,can:!!(f&64),orbit:!!(f&128),walk:near===a?o[5]:walk,state:STATES[st],st:sT,sw:sw<0?-1:mix(o[8]<0||o[8]>sw?0:o[8],sw,q),swT,side,kick,inv,fl,dash,rush,dx,dy,buff,bonus,rev,who:CIDS[who],C:CHARS[CIDS[who]],slots:[WIDS[wid]||null,null],hp,max,sh,maxSh,chg,veil,skin,name:G.party?.members.find(m=>m.id===id)?.name||CHARS[CIDS[who]].n}))}
   W.heroes=list.filter(Boolean);
   const ta=new Map((a.u||[]).map(t=>[t[0],t])),was=new Map(W.turrets.map(t=>[t.id,t]));
   W.turrets=(b.u||[]).map(([id,x,y,hp,max,aim,fl,up])=>Object.assign(was.get(id)||{id},{x,y,hp,max,aim:turnMix(ta.get(id)?.[5]??aim,aim,q),fl,up}));
+  const pa2=new Map((a.c||[]).map(t=>[t[0],t]));W.pets=(b.c||[]).map(([id,k,x,y,face,go])=>{const o=pa2.get(id),far=o&&Math.hypot(o[2]-x,o[3]-y)<50?q:1;return{kind:PETIDS[k],x:mix(o?.[2]??x,x,far),y:mix(o?.[3]??y,y,far),face,go}});
   for(const z of W.circles){z.t=Math.max(0,(z.end-clock)/TICK);z.a+=dt}W.circles=W.circles.filter(z=>z.t>0||z.end-clock>-60);
 }
 
@@ -126,15 +127,26 @@ function camera(dt){
 const at=e=>{const b=cv.getBoundingClientRect();return[(e.clientX-b.left)/b.width*VW,(e.clientY-b.top)/b.height*VH]};
 const near2=(x,y,p,R)=>Math.hypot(x-p[0],y-p[1])<R;
 cv.addEventListener('pointerdown',e=>{
-  e.preventDefault();wakeSound();cv.focus({preventScroll:true});G.touch=e.pointerType!=='mouse';if(G.phase!=='play'||!G.me)return;const[x0,y0]=at(e),x=x0-SAFE.l,y=y0-SAFE.t,u=ui();try{cv.setPointerCapture(e.pointerId)}catch{}
+  e.preventDefault();wakeSound();cv.focus({preventScroll:true});G.touch=e.pointerType!=='mouse';const[x0,y0]=at(e),x=x0-SAFE.l,y=y0-SAFE.t;if(G.phase==='edit')return grabPad(e,x,y);if(G.phase!=='play'||!G.me)return;const u=ui();try{cv.setPointerCapture(e.pointerId)}catch{}
+  if(G.touch){const b=buffUnder(x,y,8);if(b){G.buffTip=b.b;G.tipBy=e.pointerId;buffTip(b.b,e.clientX,e.clientY);return}}
   if(x>SAFE.w-26&&y<22)return pause();
-  if(x>u.slots[0]-2&&x<u.slots[0]+53&&y>u.slots[1]-3&&y<u.slots[1]+20)return tap(B.swap);
-  if(near2(x,y,u.skill,u.q+3))return tap(B.ab);
-  if(near2(x,y,u.act,u.q+4)&&nearItem(G.me))return tap(B.grab);
+  const z=u.z.slots||1;if(x>u.slots[0]-2&&x<u.slots[0]+51*z+2&&y>u.slots[1]-3&&y<u.slots[1]+19*z+1)return tap(B.swap);
+  if(near2(x,y,u.skill,(G.touch?rad(u,'skill'):u.q)+3))return tap(B.ab);
+  if(near2(x,y,u.act,(G.touch?rad(u,'act'):u.q)+4)&&nearItem(G.me))return tap(B.grab);
   if(!G.touch){G.mouse={x:x0,y:y0,on:true,down:e.button===0};if(e.button===2)tap(B.swap);return}
-  if(x<SAFE.w*.5){if(!G.stick)G.stick={id:e.pointerId,x:clamp(x,24,SAFE.w),y:clamp(y,24,SAFE.h-22),dx:0,dy:0}}else if(!G.fire)G.fire={id:e.pointerId,x,y,dx:0,dy:0}});
-cv.addEventListener('pointermove',e=>{const[x0,y0]=at(e),x=x0-SAFE.l,y=y0-SAFE.t;if(e.pointerType==='mouse'){G.touch=false;G.mouse.x=x0;G.mouse.y=y0;G.mouse.on=true;return}for(const s of[G.stick,G.fire])if(s&&s.id===e.pointerId){s.dx=x-s.x;s.dy=y-s.y}});
-const lift=e=>{if(e.pointerType==='mouse')G.mouse.down=false;if(G.stick&&G.stick.id===e.pointerId)G.stick=null;if(G.fire&&G.fire.id===e.pointerId)G.fire=null};
+  /* on a button: that one. Anywhere else: whichever of the two is on that side of the screen */
+  const onFire=near2(x,y,u.fire,rad(u,'fire')+2),onStick=near2(x,y,u.stick,rad(u,'stick')+2),left=x<clamp((u.stick[0]+u.fire[0])/2,SAFE.w*.3,SAFE.w*.7);
+  if(onStick&&!onFire||!onFire&&left===u.stick[0]<u.fire[0]){if(!G.stick)G.stick={id:e.pointerId,x:clamp(x,24,SAFE.w),y:clamp(y,24,SAFE.h-22),dx:0,dy:0}}else if(!G.fire)G.fire={id:e.pointerId,x,y,dx:0,dy:0}});
+cv.addEventListener('pointermove',e=>{const[x0,y0]=at(e),x=x0-SAFE.l,y=y0-SAFE.t;if(G.phase==='edit')return dragPad(e,x,y);if(e.pointerType==='mouse'){{const b=G.phase==='play'?buffUnder(x,y,1):null;if((b?.b||null)!==(G.buffTip||null)){G.buffTip=b?.b||null;if(b)buffTip(b.b,e.clientX,e.clientY);else hideTip()}}G.touch=false;G.mouse.x=x0;G.mouse.y=y0;G.mouse.on=true;return}for(const s of[G.stick,G.fire])if(s&&s.id===e.pointerId){s.dx=x-s.x;s.dy=y-s.y}});
+const buffUnder=(x,y,m)=>{let best=null,d=1e9;for(const b of G.buffAt||[]){const q=Math.max(Math.abs(x-b.x-5),Math.abs(y-b.y-5));if(q<5+m&&q<d){d=q;best=b}}return best};
+/* ---------- placing the touch buttons ---------- */
+let drag=null;
+const putPad=(k,x,y,s)=>{const key=layKey();SET.lay={...SET.lay,[key]:{...SET.lay?.[key],[k]:[clamp(x/SAFE.w,0,1),clamp(y/SAFE.h,0,1),s]}}},padAt=(u,k)=>k==='slots'?[u.slots[0]+25.5*u.z.slots,u.slots[1]+9.5*u.z.slots]:u[k];
+function grabPad(e,x,y){const u=ui();let best=null,d=1e9;for(const k in PADS){const p=padAt(u,k),q=Math.hypot(x-p[0],y-p[1])-(k==='slots'?22*u.z.slots:rad(u,k));if(q<d){d=q;best=k}}if(d>12)return;G.pad=best;const p=padAt(u,best);drag={id:e.pointerId,k:best,dx:p[0]-x,dy:p[1]-y};try{cv.setPointerCapture(e.pointerId)}catch{}editBar()}
+function dragPad(e,x,y){if(!drag||drag.id!==e.pointerId)return;putPad(drag.k,x+drag.dx,y+drag.dy,ui().z[drag.k])}
+export function sizePad(by){const u=ui(),k=G.pad,p=padAt(u,k);putPad(k,p[0],p[1],clamp(Math.round((u.z[k]+by)*10)/10,.6,2));saveSet()}
+export function editPads(on){G.phase=on?'edit':G.me?'pause':'menu';G.pad='fire';drag=null;if(on)hide();saveSet();editBar(on)}
+const lift=e=>{if(drag?.id===e.pointerId){drag=null;saveSet()}if(G.tipBy===e.pointerId){G.tipBy=null;G.buffTip=null;hideTip()}if(e.pointerType==='mouse')G.mouse.down=false;if(G.stick&&G.stick.id===e.pointerId)G.stick=null;if(G.fire&&G.fire.id===e.pointerId)G.fire=null};
 cv.addEventListener('pointerup',lift);cv.addEventListener('pointercancel',lift);cv.addEventListener('contextmenu',e=>e.preventDefault());
 addEventListener('keydown',e=>{
   if(e.target.tagName==='INPUT')return;wakeSound();
@@ -176,7 +188,8 @@ setInterval(()=>{if(live&&G.phase==='play')net.send({t:'ping',n:Math.round(perfo
 function loop(t){
   requestAnimationFrame(loop);const dt=Math.min(.1,(t-last)/1000||0);last=t;
   if(G.phase==='play'){frames++;if(t-since>1000){if(t-since<2000)fps=Math.round(frames*1000/(t-since));since=t;frames=0}}
-  if(!(G.phase==='pause'&&G.party?.solo)){update(dt);camera(dt)}draw()}
+  if(!((G.phase==='pause'||G.phase==='edit')&&G.party?.solo)){update(dt);camera(dt)}draw();
+  const it=G.phase==='play'&&G.me?.state==='ok'&&!G.me.sit?nearItem(G.me):null;compare(it?.type==='weapon'?it.id:null,G.me?.slots[G.me.cur]||null,!!G.me&&!G.me.slots.includes(null),it?.price)}
 new ResizeObserver(size).observe(document.getElementById('scr'));/* phones report the old size for a moment after turning, and iPhones can keep reading touches from where the screen used to be.
    Setting the viewport again makes them measure it afresh. */
 const vp=document.querySelector('meta[name=viewport]'),vpText=vp?.content;
