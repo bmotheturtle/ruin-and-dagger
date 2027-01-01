@@ -5,7 +5,7 @@ import { editPads, facts, letGo, net, sizePad } from '/game.js';
 import { PADS } from '/render.js';
 import { petArt } from '/home.js';
 import { CRAFTLVL, PETS, QUEST, QUEST3, UNLOCKS, lvl, openQuests, xpAt } from '/shared/profile.js';
-import { Net, api } from '/net.js';
+import { Net, api, fresh } from '/net.js';
 import { THEMES, stageName } from '/shared/world.js';
 import { L, W } from '/shared/state.js';
 import { BOSS } from '/shared/mobs.js';
@@ -140,7 +140,7 @@ export function menu(kind,note='',what){
   now=kind;again=null;if(kind!=='load')load=null;const X={x:resume};
   if(kind==='loading'){G.phase='menu';panel(logo(),[el('p',{class:'c'},'Loading')],{cls:'title'})}
   if(kind==='lost'){G.phase='menu';panel('Reconnecting',[para('The connection dropped. Your place is held for a minute.')])}
-  if(kind==='updated'){G.phase='menu';panel('New version',[para('The game was updated. If this keeps showing, close the game completely and open it again. Your money and runs are safe.')],{foot:[btn('Load it',()=>location.reload(),'go')]})}
+  if(kind==='updated'){G.phase='menu';panel('New version',[para('The game was updated. If this keeps showing, close the game completely and open it again. Your money and runs are safe.')],{foot:[btn('Load it',()=>fresh().catch(e=>complain(e.message)),'go')]})}
   if(kind==='moved'){G.phase='menu';panel('Open somewhere else',[para('This account started playing in another tab or device.')],{foot:[btn('Play here',()=>net.open(),'go')]})}
   if(kind==='signin'){
     G.phase='menu';let busy=false;
@@ -160,8 +160,9 @@ export function menu(kind,note='',what){
       row(extra,btn('Log out',async()=>{try{await api('logout',{})}catch{}net.close();G.user=null;menu('signin')},'ln'))],{cls:'title',note})}
   if(kind==='help')panel('How to play',[div('sc',pairs(HELP()),para('Clear rooms from 1-1 to 3-5. Every fifth level is a boss. You carry two weapons, and your run is saved at the start of every level.'),para('Coins are for shops during a run. What is left becomes cash for camp: characters, upgrades, abilities, skins and crafting.'),para('Alone, you get one Last stand per floor. With friends or a helper, you revive each other.'))],{x:()=>menu(back)});
   if(kind==='settings'){
+    const b=btn('Refresh',()=>{b.disabled=true;b.textContent='Loading';fresh().catch(x=>{b.disabled=false;b.textContent='Refresh';complain(x.message)})});
     const vol=el('input',{type:'range',min:0,max:100,id:'vol',value:Math.round(SET.vol*100),oninput(){SET.vol=this.value/100;saveSet()},onchange(){wakeSound();FX.sfx('coin')}});
-    panel('Settings',[div('sc',div('set',el('label',{htmlFor:'vol'},'Sound'),vol),choice('View',['Close','Normal','Far'],()=>SET.zoom,i=>{SET.zoom=i;size()}),choice('Touch buttons',['Small','Medium','Large'],()=>SET.btn,i=>{SET.btn=i}),(G.touch||navigator.maxTouchPoints>0)&&div('set',el('span',{},'Button places'),btn('Move and resize',()=>{G.touch=true;editPads(true)})),onoff('Aim for me (touch)','autoaim'),onoff('Screen shake','shake'),onoff('Damage numbers','nums'))],{x:()=>menu(back)})}
+    panel('Settings',[div('sc',div('set',el('label',{htmlFor:'vol'},'Sound'),vol),choice('View',['Close','Normal','Far'],()=>SET.zoom,i=>{SET.zoom=i;size()}),choice('Touch buttons',['Small','Medium','Large'],()=>SET.btn,i=>{SET.btn=i}),(G.touch||navigator.maxTouchPoints>0)&&div('set',el('span',{},'Button places'),btn('Move and resize',()=>{G.touch=true;editPads(true)})),onoff('Aim for me (touch)','autoaim'),onoff('Screen shake','shake'),onoff('Damage numbers','nums'),!Net.preview&&div('set',el('span',{},'Newest version',el('small',{},'Loads the game again. Your progress is safe.')),b))],{x:()=>menu(back)})}
   if(kind==='pause'&&G.me){
     const d=L.kind==='dungeon',solo=G.party?.solo,{fps,ping}=facts(),h=G.me,A=abOf(h),info=[];
     info.push(div('who',div('pic',big(frames(h.who,h.skin||0).idle[0][0][0],2)),div('',el('b',{},h.C.n),el('small',{},A.n+'. '+A.desc+(h.lv>4?' '+A.plus:'')))));

@@ -26,6 +26,9 @@ for (const [url, path, type] of [
 /* Every page carries the version it came from. After an update, pages that were left open are told to reload instead of playing on with old rules. */
 const VERSION = createHash('sha256').update(Buffer.concat([...files.values()].map(f => f.body))).digest('hex').slice(0, 12);
 { const f = files.get('/'), html = f.body.toString(); if (!html.includes('%VERSION%')) throw new Error('index.html has lost its version tag'); f.body = Buffer.from(html.replace('%VERSION%', VERSION)) }
+/* The page asks for its files under /v/<version>/, so every update has new addresses and no phone, browser or proxy can mix in files it kept from before. */
+const AT = `/v/${VERSION}`;
+for (const [url, f] of files) if (/javascript|css|html/.test(f.type)) f.body = Buffer.from(f.body.toString().replace(/(\bfrom\s*['"]|\bimport\s*['"]|url\(|(?:href|src)=")(\/[\w/.-]+)/g, (all, a, path) => files.has(path) && path !== '/' && !path.endsWith('.webmanifest') ? a + AT + path : all));
 
 const HEADERS = {
   'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'Cross-Origin-Opener-Policy': 'same-origin',
@@ -62,10 +65,11 @@ const sockets = new Map(); // session token -> sockets, so logging out also ends
 const server = createServer(async (req, res) => {
   const reply = (status, o, extra) => { res.writeHead(status, { ...HEADERS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...extra }); res.end(JSON.stringify(o)) };
   try {
-    const path = (req.url || '/').split('?')[0], get = req.method === 'GET' || req.method === 'HEAD';
-    if (get && files.has(path)) { const f = files.get(path); res.writeHead(200, { ...HEADERS, 'Content-Type': f.type, 'Cache-Control': 'no-cache', 'Content-Length': f.body.length }); return res.end(req.method === 'HEAD' ? undefined : f.body) }
+    let path = (req.url || '/').split('?')[0]; const kept = path.startsWith(AT + '/'), get = req.method === 'GET' || req.method === 'HEAD';
+    if (get) path = path.replace(/^\/v\/\w{12}(?=\/.)/, '');
+    if (get && files.has(path)) { const f = files.get(path); res.writeHead(200, { ...HEADERS, 'Content-Type': f.type, 'Cache-Control': kept ? 'public, max-age=31536000, immutable' : path === '/' ? 'no-store' : 'no-cache', 'Content-Length': f.body.length }); return res.end(req.method === 'HEAD' ? undefined : f.body) }
     if (get && path === '/healthz') { store.db.prepare('SELECT 1').get(); return reply(200, { ok: true }) }
-    if (get && path === '/api/me') { const u = auth.who(token(req)); return reply(200, { user: u ? { ...u } : null }) }
+    if (get && path === '/api/me') { const u = auth.who(token(req)); return reply(200, { user: u ? { ...u } : null, v: VERSION }) }
     if (req.method === 'POST' && ['/api/register', '/api/login', '/api/logout'].includes(path)) {
       if (!sameSite(req)) throw new HttpError(403, 'Refused: this request came from another site.');
       if (path === '/api/logout') {

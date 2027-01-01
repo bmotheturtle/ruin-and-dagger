@@ -65,6 +65,13 @@ test('other websites and logged-out visitors are refused', async () => {
 test('files outside the game are not served', async () => {
   for (const p of ['/server/index.js', '/package.json', '/%2e%2e/etc/passwd', '/shared/../server/db.js']) assert.equal((await fetch(base + p)).status, 404);
   assert.equal((await fetch(base + '/')).status, 200);
+  // after an update nothing old may be reused: every file the page loads has the version in its address
+  const html = await (await fetch(base + '/')).text(), seen = new Set(), todo = [...html.matchAll(/(?:href|src)="(\/[^"]+\.(?:js|css|png))"/g)].map(m => m[1]); assert.ok(todo.length >= 3);
+  for (const u of todo) {
+    if (seen.has(u)) continue; seen.add(u); assert.ok(u.startsWith(`/v/${version}/`), u); const r = await fetch(base + u); assert.equal(r.status, 200, u); assert.match(r.headers.get('cache-control'), /immutable/);
+    if (/\.js$/.test(u)) for (const m of (await r.text()).matchAll(/\bfrom '([./][^']+)'/g)) todo.push(new URL(m[1], base + u).pathname);
+  }
+  assert.ok(seen.size > 15); assert.match((await fetch(base + '/v/000000000000/game.js')).headers.get('cache-control'), /no-cache/); assert.equal((await fetch(base + `/v/${version}/server/index.js`)).status, 404);
 });
 test('two players share a party; junk gets you disconnected', async () => {
   const a = play(await account('Alice')), b = play(await account('Bob')); await a.until(m => m.t === 'hello'); await b.until(m => m.t === 'hello');

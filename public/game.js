@@ -11,7 +11,7 @@ import { PADS, draw, layKey, paintGround, rad, ui } from '/render.js';
 import { BOSS, KINDS, MOBS } from '/shared/mobs.js';
 import { PETIDS, roomAt, stepShots, stepThings, stepTimers } from '/shared/step.js';
 import { buffTip, compare, complain, editBar, hide, hideTip, landed, loading, menu, pause, refresh, resume, shown } from '/menus.js';
-import { Net, api } from '/net.js';
+import { Net, api, fresh } from '/net.js';
 let seq=0,pending=[],outbox=[],taps=0,acc=0,prev={x:0,y:0},err={x:0,y:0},snaps=[],clock=0,live=false,ping=null,fps=0,known4=new Map();
 const tap=b=>{if(G.phase==='play'&&G.mine?.state==='ok')taps|=b};
 export const letGo=()=>{keys.clear();G.stick=G.fire=null;G.mouse.down=false;taps=0};
@@ -178,9 +178,13 @@ export const net=new Net({
   moved(){quiet();menu('moved')},
   updated(){ /* the server has a newer version: fetch it, but never reload in circles */
     const now=Date.now();let last=0;try{last=+sessionStorage.getItem('ruin-reload')||0;sessionStorage.setItem('ruin-reload',now)}catch{last=now}
-    if(now-last>15000)location.reload();else{quiet();menu('updated')}},
+    if(now-last>15000)fresh().catch(()=>{quiet();menu('updated')});else{quiet();menu('updated')}},
   out(){G.user=null;quiet();menu('signin','Please log in again.')},
 });
+
+api.old=()=>net.on.updated();
+/* coming back to the game after a while: was there an update? */
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)api('me').catch(()=>{})});
 
 /* ---------- loop ---------- */
 let last=0,frames=0,since=0;

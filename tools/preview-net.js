@@ -12,6 +12,7 @@ export async function api(path) { return { user: path === 'me' ? tester : null }
 let kept = { gold: 0, who: 'rogue', carry: null, save: null, runs: 0, wins: 0, coins: 0, kills: 0, best: null, level: null };
 try { Object.assign(kept, JSON.parse(localStorage.getItem(KEY) || '{}')) } catch {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(kept)) } catch {} };
+export const fresh = async () => location.reload();
 export class Net {
   static preview = true;
   constructor(on) { this.on = on }
