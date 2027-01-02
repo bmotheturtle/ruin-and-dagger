@@ -1,7 +1,7 @@
 /* Characters, their abilities, being hurt, being revived, and the computer helper */
 import { GAPW, L, TAU, W, angDiff, clamp, dist, feel, free, jolt, later, num, puff, rnd, roll, sfx, showTo, spawn, tell, toGap } from './state.js';
 import { FL, T, addItem, blocked, moveBody, propsNear, useThing } from './world.js';
-import { RANKS, RAR, WEAPONS, afford, attack, chainBolt, shotFrom, swing, upClose, view } from './weapons.js';
+import { RAR, WEAPONS, afford, attack, chainBolt, shotFrom, swing, upClose, view } from './weapons.js';
 import { PASSIVE, START2, has } from './meta.js';
 import { tally } from './profile.js';
 import { pop } from './step.js';
@@ -172,11 +172,6 @@ function rushStep(h,dt,inp,mag){
 }
 
 /* ---------- computer helper ---------- */
-/* helpers take what nobody else wants: a weapon that has been lying around for a while and is rarer than one of theirs. Returns the slot it would go in, or -1 */
-export function wantsIn(h,id){
-  const free=h.slots.indexOf(null);if(free>=0)return h.slots.includes(id)?-1:free;const R=q=>RANKS.indexOf(WEAPONS[q].rar);let b=-1;
-  h.slots.forEach((q,i)=>{if(R(id)>R(q)&&(!WEAPONS[id].e||!WEAPONS[h.slots[1-i]].e)&&(b<0||R(q)<R(h.slots[b])))b=i});return b}
-const spare=h=>L.fight||L.kind==='lobby'?null:W.items.filter(i=>i.type==='weapon'&&!i.price&&i.wait<=0&&dist(i,h)<230&&wantsIn(h,i.id)>=0&&flowTo(i.x,i.y)[Math.floor(h.y/T)*L.MW+Math.floor(h.x/T)]>=0).sort((a,b)=>dist(a,h)-dist(b,h))[0];
 export function flowTo(x,y){ /* walking distance from every tile to one tile */
   const tx=Math.floor(x/T),ty=Math.floor(y/T),key=ty*L.MW+tx,f=W.flows.get(key);if(f&&W.time-f.t<.5&&W.time>=f.t)return f.d;
   const Q=L.MW,N=Q*L.MH,d=new Int16Array(N).fill(-1),q=new Int32Array(N);let a=0,b=0;
@@ -203,7 +198,7 @@ export function botInput(h,dt,goal){
     else if(mob){const want=w.t==='melee'?w.range*.6+(t.rad||0)*.7:88;if(d>want+14||!canSee(h,t.x,t.y)){const a=steer(h,t.x,t.y);vx=Math.cos(a);vy=Math.sin(a)}else{const a=Math.atan2(h.y-t.y,h.x-t.x),k=d<want?1:.15;vx=Math.cos(a)*k-Math.sin(a)*h.side2*.8;vy=Math.sin(a)*k+Math.cos(a)*h.side2*.8}}
     else if(goal){const a=steer(h,goal.x,goal.y);vx=Math.cos(a);vy=Math.sin(a)}
   }else{
-    const loot=h.bot&&!fallen&&!goal&&W.server?spare(h):null,g=fallen||goal||loot;let far=fallen?12:loot?4:h.bot&&!goal?0:6;
+    const g=fallen||goal;let far=fallen?12:h.bot&&!goal?0:6;
     if(g&&dist(g,h)>far){const a=steer(h,g.x,g.y);vx=Math.cos(a);vy=Math.sin(a);o.aim=a}
     else if(!g){const l=W.heroes.filter(q=>q!==h&&q.state==='ok').sort((a,b)=>dist(a,h)-dist(b,h))[0];if(l&&dist(l,h)>34){const a=steer(h,l.x,l.y);vx=Math.cos(a);vy=Math.sin(a);o.aim=a}}
   }

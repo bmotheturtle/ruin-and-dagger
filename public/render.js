@@ -6,7 +6,7 @@ import { G, INK, P, SAFE, SET, VH, VW, begin, c, cam, disc, label, look, mk, pic
 import { aimOf } from '/shared/mobs.js';
 import { RESTOCK, CAMP, FL, LQ, T, WL, cell, fights, stageName, thash } from '/shared/world.js';
 import { LEAF } from '/fx.js';
-import { drawCanSpot, drawDeco, drawFurn, drawPet, gateway, paintHome, seatFront } from '/home.js';
+import { drawCanSpot, drawDeco, drawFurn, drawPet, paintHome, seatFront } from '/home.js';
 import { lightAt } from '/shared/step.js';
 import { BH, BW, TURRETBASE, bossPic, ring, turretGun } from '/bossart.js';
 import { BUFFS, CHARPRICE, PASSIVE, has } from '/shared/meta.js';
@@ -50,6 +50,8 @@ function drawWeapon(h){
 const PALS=['#7fd8f0','#8fe86a','#ff9ac8','#ffa040'],palOf=h=>PALS[Math.max(0,W.heroes.filter(q=>q!==G.me).indexOf(h))%4];
 function drawHero(h){
   const go=h.slide,gq=go?1-(1-go.t)**2:1,flip=h.flip,x=Math.round(h.x+(go?go.x*(1-gq):0)),y=Math.round(h.y+(go?go.y*(1-gq):0)),F=frames(h.who,h.skin||0),fp=flip?1:0;
+  if(h.grab>0){ /* a helper taking the weapon it stands on: the ring fills up */
+    const n=72,k=Math.round(n*Math.min(1,h.grab));for(let i=0;i<n;i++){const A=i/n*Math.PI*2-Math.PI/2,X=Math.round(x+Math.cos(A)*17),Y=Math.round(y+Math.sin(A)*9);r(X-1,Y-1,3,4,INK)}for(let i=0;i<n;i++){const A=i/n*Math.PI*2-Math.PI/2;r(Math.round(x+Math.cos(A)*17),Math.round(y+Math.sin(A)*9),i<k?2:1,2,i<k?i>k-4?'#ffffff':'#f0c750':'#6a5a78')}}
   if(h.state==='poof'){
     const t=h.st;if(t<.75){const up=Math.round(Math.sin(Math.min(1,t/.75)*1.6)*7);shade(x,y,14);pic(F.idle[0][t<.1?1:0][Math.floor(t*14)%2],x-13,y-31-up)}
     else{r(x-4,y-1,9,2,'rgba(28,24,36,.4)');drawRot(h.slots[h.cur],x,y-13,Math.PI/2,false);const s=t-.75;if(s<.7){const R=Math.max(1,Math.round(8*(1-s/.75)));[[0,0],[-7,-4],[7,-5],[-6,5],[6,5],[0,-9]].forEach(([a,b],k)=>disc(x+a*(1+s*2),y-12+b*(1+s*2)-s*8,R,k%2?'#d8d4e0':P.w))}}
@@ -110,7 +112,15 @@ function statusFx(m,x,y){const R=m.rad;
   if(m.poison>0)r(x-3+Math.sin(W.time*7)*4,y-m.mid*2-(W.time*14%8),2,2,'#7ddc4a');
   if(m.stun>0&&m.kind!=='dummy'){for(let i=0;i<3;i++){const a=W.time*5+i*2.1;r(x+Math.cos(a)*8,y-m.mid*2-6+Math.sin(a)*2,2,2,'#fff6c8')}}
   if(m.slow>0){r(x-R,y-2,3,2,'#a8e0ff');r(x+R-4,y-3,3,2,'#a8e0ff')}}
-function drawPortal(x,y){const[a,b]=L.theme.fire;gateway(x,y,26,15,a,b,G.me&&Math.hypot(G.me.x-x,G.me.y-y)<44)}
+/* the way out of a level: a dark pool with spinning rings, waves of light running over the floor and a beam above it */
+function drawPortal(x,y){const col=L.theme.fire,t=W.time,near=G.me&&Math.hypot(G.me.x-x,G.me.y-y)<44,p=.5+.5*Math.sin(t*4);x=Math.round(x);y=Math.round(y);
+  for(const[k,o]of[[46,.1],[39,.15],[33,.24]]){c.globalAlpha=o*(.75+.25*p);const H=Math.round(k*.58);for(let j=-H;j<=H;j++){const q=Math.round(Math.sqrt(1-(j/(H+.5))**2)*k);r(x-q,y+j,q*2+1,1,col[1])}}
+  for(let i=0;i<2;i++){const q=(t*.6+i/2)%1;c.globalAlpha=(1-q)*.9;ringPx(x,y,27+q*20,col[1],0,0,.58);ringPx(x,y,28+q*20,col[1],0,0,.58)}c.globalAlpha=1;
+  for(let j=-16;j<=16;j++){const h=Math.floor(Math.sqrt(1-(j/16.5)**2)*28);r(x-h-1,y+j,h*2+2,1,INK);if(Math.abs(j)<16){r(x-h,y+j,h*2,1,col[1]);const g=Math.floor(Math.sqrt(Math.max(0,1-(j/14.2)**2))*25.5);if(Math.abs(j)<14)r(x-g,y+j,g*2,1,j<0?'#2b2440':'#1a1730')}}
+  const sp=near?1.8:1;for(let i=4;i>0;i--)for(const o of[0,1])ringPx(x,y+o,5.6*i,o?col[0]:i%2?'#ffffff':col[1],3+i,Math.floor(t*sp*(i%2?22:-16)),.55);
+  c.globalAlpha=.5+.4*p;disc(x,y,5,col[1]);c.globalAlpha=1;disc(x,y,3,P.w);
+  for(const[w,o]of[[20,.12],[12,.17],[5,.34]])for(let i=0;i<10;i++){c.globalAlpha=o*(.8+.2*p)*(1-i/10);r(x-w,y-(i+1)*8,w*2+1,8,col[1])}
+  for(let i=0;i<14;i++){const q=(t*.6*sp+i/14)%1,A=i*2.4;c.globalAlpha=1-q;r(x+Math.cos(A)*(5+i%4*5),y+Math.sin(A)*6-q*70,q<.5?2:1,4,i%3?col[1]:'#ffffff')}c.globalAlpha=1}
 
 /* ---------- painting the floor and walls once per level ---------- */
 export function paintGround(){

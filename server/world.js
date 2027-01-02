@@ -8,7 +8,7 @@ import { BUFFLEVELS, buy, cashIn, giveBuff } from '../shared/meta.js';
 import { THEMES, dress, kitOf, putCan, stepGarden, stepPad, stepSplash } from '../shared/world.js';
 import { lookOf, lvl, unlockedBetween } from '../shared/profile.js';
 import { KINDS, addMob, updateMob } from '../shared/mobs.js';
-import { enter, newHaul, offerFor, outfit, stepItems, stepPicking, stepRooms, stepShots, stepThings, stepTimers, startRun, stepFriends, takeBuff, PETIDS, toCamp, spotFor } from '../shared/step.js';
+import { enter, newHaul, offerFor, outfit, stepGrab, stepItems, stepPicking, stepRooms, stepShots, stepThings, stepTimers, startRun, stepFriends, takeBuff, PETIDS, toCamp, spotFor } from '../shared/step.js';
 
 const r2 = v => Math.round(v * 100) / 100, r1 = v => Math.round(v * 10) / 10;
 const REWIND = 15;               // most ticks (a quarter second) a hit may be judged in the past
@@ -141,14 +141,14 @@ export class World {
     this.marks = this.marks.filter(m => m.t > 0);
     for (const m of [...this.mobs]) if (!m.dead) { updateMob(m, DT); m.past.push({ x: m.x, y: m.y, z: m.z }); if (m.past.length > REWIND + 2) m.past.shift(); m.at = this.tick }
     this.mobs = this.mobs.filter(m => !m.dead);
-    stepShots(DT); stepThings(DT); stepFriends(DT); stepItems(DT); if (!this.run) { stepPad(DT); stepSplash(); if (this.tick % 60 === 1) stepGarden() }
+    stepShots(DT); stepThings(DT); stepFriends(DT); stepItems(DT); stepGrab(DT); if (!this.run) { stepPad(DT); stepSplash(); if (this.tick % 60 === 1) stepGarden() }
     this.mobs = this.mobs.filter(m => !m.dead); this.actor = 0;
   }
 
   /* ---------- what clients see ---------- */
   shared() {
     const o = {
-      p: this.heroes.map(h => [h.id, r2(h.x), r2(h.y), r2(h.aim), (h.flip ? 1 : 0) | (h.moving ? 2 : 0) | (h.bot ? 4 : 0) | (h.sit || 0) << 3 | (h.can ? 64 : 0) | (h.bf.includes('orbit') ? 128 : 0) | (h.fist && h.sw >= 0 ? 256 : 0), r2(h.walk), STATES.indexOf(h.state), r2(h.st), r2(h.sw), r2(h.swT), h.side, r1(h.kick), r2(h.inv), r2(h.fl), r2(h.dash), r2(h.rush), r2(h.dx), r2(h.dy), r1(h.buff), h.bonus, r2(h.rev), CIDS.indexOf(h.who), WIDS.indexOf(h.slots[h.cur]), h.hp, h.max, r1(h.sh), h.maxSh, r2(h.chg), h.veil > 0 ? 1 : 0, h.skin]),
+      p: this.heroes.map(h => [h.id, r2(h.x), r2(h.y), r2(h.aim), (h.flip ? 1 : 0) | (h.moving ? 2 : 0) | (h.bot ? 4 : 0) | (h.sit || 0) << 3 | (h.can ? 64 : 0) | (h.bf.includes('orbit') ? 128 : 0) | (h.fist && h.sw >= 0 ? 256 : 0), r2(h.walk), STATES.indexOf(h.state), r2(h.st), r2(h.sw), r2(h.swT), h.side, r1(h.kick), r2(h.inv), r2(h.fl), r2(h.dash), r2(h.rush), r2(h.dx), r2(h.dy), r1(h.buff), h.bonus, r2(h.rev), CIDS.indexOf(h.who), WIDS.indexOf(h.slots[h.cur]), h.hp, h.max, r1(h.sh), h.maxSh, r2(h.chg), h.veil > 0 ? 1 : 0, h.skin, r2(h.grab || 0)]),
       m: this.mobs.map(m => [m.id, m.boss ? m.kind : KINDS.indexOf(m.kind), r2(m.x), r2(m.y), r1(m.z), r1(m.hp), m.max, (m.hop ? 1 : 0) | (m.face < 0 ? 2 : 0) | (m.safe ? 4 : 0) | (m.rage ? 8 : 0) | (m.gen ? 16 : 0) | (m.shake > 0 ? 32 : 0) | (m.burn > 0 ? 64 : 0) | (m.poison > 0 ? 128 : 0) | (m.slow > 0 ? 256 : 0) | (m.stun > 0 ? 512 : 0) | m.el << 10 | (m.under ? 4096 : 0) | (m.stone ? 8192 : 0) | (m.arm > 0 ? 16384 : 0) | (m.spinT > 0 || m.shotsLeft > 0 ? 32768 : 0), Math.round((m.step || 0) % 420), r2(m.act || 0), r2(m.M.front ? m.look ?? 0 : m.t), m.log?.length > 1 ? Math.round(m.log.reduce((n, q) => n + q[1], 0) / clamp(this.time - m.log[0][0], .6, 3)) : 0]),
     };
     if (this.turrets.length) o.u = this.turrets.map(t => [t.id, r1(t.x), r1(t.y), r1(Math.max(0, t.hp)), t.max, r2(t.aim), t.fl > 0 ? 1 : 0, r2(t.up)]);

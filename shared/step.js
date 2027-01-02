@@ -6,7 +6,7 @@ import { WEAPONS, chainBolt, rollWeapon, shotFrom, view } from './weapons.js';
 import { addBoss, clearFoes, enemies, hitMob, prey } from './mobs.js';
 import { BIDS, BUFFLEVELS, giveBuff, has } from './meta.js';
 import { PETS } from './profile.js';
-import { abPow, canSee, count, drink, flowTo, hurt, needs, newHero, takeWeapon, wantsIn } from './heroes.js';
+import { abPow, canSee, count, drink, flowTo, hurt, needs, newHero, takeWeapon } from './heroes.js';
 export const roomAt=(x,y)=>{const i=Math.floor(x/T),j=Math.floor(y/T);return L.rooms.find(q=>i>=q.x0&&i<=q.x1&&j>=q.y0&&j<=q.y1)};
 const standing=()=>W.heroes.filter(h=>h.state==='ok');
 /* a shot is used up before it would have run out by itself */
@@ -107,14 +107,23 @@ export function stepFriends(dt){
     let tx,ty,v=0;if(m&&p.back<=0){tx=m.x;ty=m.y+1;v=112;if(dist(p,m)<m.rad+9){v=0;if(p.cd<=0){p.cd=1.1;p.back=.55;W.src=p;hitMob(m,.7+.09*L.n,Math.atan2(m.y-p.y,m.x-p.x),12,null)}}}
     else if(d>24){tx=h.x;ty=h.y+3;v=d>60?118:78}
     if(v){const a=Math.atan2(ty-p.y,tx-p.x);p.go=1;if(Math.abs(Math.cos(a))>.2)p.face=Math.cos(a)<0?-1:1;if(moveBody(p,Math.cos(a)*v*dt,Math.sin(a)*v*dt,4,3,fly?2:0)&&!fly){p.hung=(p.hung||0)+dt;if(p.hung>1.2){p.hung=0;p.x=h.x-8;p.y=h.y+3}}else p.hung=0}}}
-export const HELPWAIT=10;
+export const HELPWAIT=10,GRABTIME=2,GRABREST=3;
+/* server: a helper that stands on a weapon for two seconds takes it and drops the one it had. Three seconds later it can take the next, so bringing it a weapon gets the last one back */
+export function stepGrab(dt){
+  for(const h of W.heroes)if(h.bot){
+    if(h.rest>0)h.rest-=dt;let i=null,q=17;if(h.state==='ok'&&!L.fight&&L.kind!=='lobby'&&!(h.rest>0))for(const o of W.items){const d=dist(o,h);if(o.type==='weapon'&&!o.price&&!o.gone&&d<q&&!h.slots.includes(o.id)){q=d;i=o}}
+    if(!i||i!==h.over){h.over=i;h.grab=0;if(!i)continue}
+    h.grab+=dt/GRABTIME;if(h.grab<1)continue;
+    const free=h.slots.indexOf(null),k=free>=0?free:h.took??h.cur,old=h.slots[k],was=h.haulId;h.took=k;if(!h.slots[h.cur]||free<0)h.cur=k;
+    i.gone=true;W.src=h;takeWeapon(h,i.id,i.x,i.y);if(old&&old===was){const o=W.items.findLast(o=>o.id===old);if(o)o.fresh=true}h.haulId=i.fresh?i.id:null; /* still counts as a find for whoever takes it next */
+    h.over=null;h.grab=0;h.rest=GRABREST;for(const p of humans())tell(p,(h.name||h.C.n)+' took the '+WEAPONS[i.id].n,1.8)}}
 /* server: pickups. Gold and energy are shared by the whole party, so nobody has to race for them */
 export function stepItems(dt){
   for(const i of W.items){i.t+=dt;if(i.price)continue;
-    if(i.type==='weapon'||i.type==='hpot'||i.type==='epot'){ /* players pick these up themselves. Helpers wait a good while first, and longer while a player is looking at it */
-      if(L.kind==='lobby'||L.fight&&i.type==='weapon')continue;i.wait=(i.wait??HELPWAIT)-dt;if(i.wait<3&&humans().some(h=>h.state==='ok'&&dist(h,i)<32))i.wait=3;
-      if(i.wait<=0)for(const h of W.heroes)if(h.bot&&h.state==='ok'&&dist(h,i)<15){if(i.type!=='weapon'){if(needs(h,i.type)){i.gone=true;drink(h,i.type);break}continue}
-        const k=wantsIn(h,i.id);if(k<0)continue;i.gone=true;W.src=h;if(h.slots[k])h.cur=k;takeWeapon(h,i.id,i.x,i.y);for(const q of humans())tell(q,(h.name||h.C.n)+' took the '+WEAPONS[i.id].n,1.8);break}
+    if(i.type==='weapon')continue; /* players pick these up themselves, helpers by standing on them: see stepGrab */
+    if(i.type==='hpot'||i.type==='epot'){ /* helpers leave potions for a good while first, and longer while a player is looking at one */
+      if(L.kind==='lobby')continue;i.wait=(i.wait??HELPWAIT)-dt;if(i.wait<3&&humans().some(h=>h.state==='ok'&&dist(h,i)<32))i.wait=3;
+      if(i.wait<=0)for(const h of W.heroes)if(h.bot&&h.state==='ok'&&dist(h,i)<15&&needs(h,i.type)){i.gone=true;drink(h,i.type);break}
       continue}
     if(i.t<.05&&blocked(i.x,i.y,3,2)){const z=nudge(i.x,i.y,3,2);if(z){i.x=z[0];i.y=z[1]}}
     const near=standing().sort((a,b)=>dist(a,i)-dist(b,i));

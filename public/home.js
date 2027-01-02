@@ -140,22 +140,20 @@ const padArt = () => PAD ||= mk(66, 48, () => {
 /* ---------- teleporters: a spinning whirl of light, crystals circling it and rings of light rising out of it ---------- */
 const hex = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16)), mixC = (a, b, t) => { const p = hex(a), q = hex(b); return '#' + p.map((v, i) => Math.round(v + (q[i] - v) * t).toString(16).padStart(2, '0')).join('') };
 const WHIRL = {}, TURNS = 16;
-/* one third of a turn in 16 pictures; the three arms look the same, so it never jumps */
+/* half a turn in 16 pictures; both arms look the same, so it never jumps. Deep and dark at the edge, glowing in the middle */
 const whirl = (w, h, a, b) => WHIRL[w + a + b] ||= (() => {
-  const C = ['#ffffff', mixC(b, '#ffffff', .55), b, a, mixC(a, '#140f24', .5), mixC(a, '#140f24', .78)];
+  const C = [mixC(a, '#0c1226', .84), mixC(a, '#0c1226', .68), mixC(a, '#0c1226', .46), mixC(a, '#0c1226', .2), b, mixC(b, '#ffffff', .6), '#ffffff'];
   return Array.from({ length: TURNS }, (_, f) => mk(w * 2 + 3, h * 2 + 3, () => { for (let y = -h; y <= h; y++) for (let x = -w; x <= w; x++) {
-    const X = x / (w + .4), Y = y / (h + .4), d = Math.hypot(X, Y); if (d > 1) continue; const v = Math.sin(3 * Math.atan2(Y, X) + 9 * Math.sqrt(d) + f / TURNS * Math.PI * 2) + (.45 - d) * .9;
-    r(x + w + 1, y + h + 1, 1, 1, d < .13 ? C[0] : d < .24 ? C[1] : d > .93 ? C[1] : v > 1.02 ? C[1] : v > .62 ? C[2] : v > .1 ? C[3] : v > -.5 ? C[4] : C[5]) } })) })();
+    const X = x / (w + .4), Y = y / (h + .4), d = Math.hypot(X, Y); if (d > 1) continue; const arm = .5 + .5 * Math.sin(2 * Math.atan2(Y, X) + 7 * Math.sqrt(d) + f / TURNS * Math.PI * 2), v = arm ** 2 * (1.05 - d) * 1.15 + Math.max(0, .36 - d) * 2.2 - Math.max(0, d - .8) * .6;
+    r(x + w + 1, y + h + 1, 1, 1, C[Math.max(0, Math.min(6, Math.floor(v * 7 + .55)))]) } })) })();
 const shard = (x, y, a, b) => { r(x - 2, y - 3, 5, 7, INK); r(x - 1, y - 4, 3, 9, INK); r(x - 1, y - 2, 3, 5, a); r(x, y - 3, 1, 7, a); r(x - 1, y - 2, 1, 4, b); r(x, y - 3, 1, 2, '#ffffff') };
 const loop = (x, y, w, h, f, gap = 0, off = 0) => { const n = Math.ceil(w * 6.3); for (let i = 0; i < n; i++) if (!gap || (i + off + 9999) % (gap * 2) < gap) { const a = i / n * Math.PI * 2; r(x + Math.cos(a) * w, y + Math.sin(a) * h, 1, 1, f) } };
-export function gateway(x, y, w, h, a, b, near, stone = false) {
+function gateway(x, y, w, h, a, b, near) {
   const t = W.time, sp = near ? 2 : 1; x = Math.round(x); y = Math.round(y);
-  /* light on the floor around it */
-  if (!stone) for (const [k, o] of [[1.75, .1], [1.42, .16], [1.2, .24]]) { c.globalAlpha = o * (.8 + .2 * Math.sin(t * 3)); const H = Math.round(h * k), V = w * k; for (let j = -H; j <= H; j++) { const q = Math.round(Math.sqrt(1 - (j / (H + .5)) ** 2) * V); r(x - q, y + j, q * 2 + 1, 1, a) } } c.globalAlpha = 1;
   const orbit = back => { for (let i = 0; i < 6; i++) { const A = t * .9 * sp + i / 6 * Math.PI * 2, s = Math.sin(A); if (s < 0 === back) shard(Math.round(x + Math.cos(A) * (w + 7)), Math.round(y + s * (h + 5) - 9 + Math.sin(t * 2.4 + i * 1.7) * 2), a, b) } };
   orbit(true);
-  if (!stone) for (let j = -h - 2; j <= h + 2; j++) { const q = Math.round(Math.sqrt(1 - (j / (h + 2.5)) ** 2) * (w + 2)); r(x - q, y + j, q * 2 + 1, 1, INK) }
-  const F = whirl(w, h, a, b); pic(F[Math.floor(t * 14 * sp) % TURNS], x - w - 1, y - h - 1);
+  const F = whirl(w, h, a, b); pic(F[Math.floor(t * 9 * sp) % TURNS], x - w - 1, y - h - 1);
+  for (let i = 0; i < 9; i++) { const A = i * 2.4, d = .45 + i % 4 * .14, k = Math.sin(t * 2.2 + i * 1.9); if (k > .1) r(x + Math.cos(A) * w * d, y + Math.sin(A) * h * d, 1, 1, k > .75 ? '#ffffff' : b) }
   /* light coming out of it: a soft column, rings and sparks on their way up */
   for (const [k, o] of [[.8, .1], [.5, .12], [.22, .2]]) for (let i = 0; i < 9; i++) { c.globalAlpha = o * (1 - i / 9) * (.8 + .2 * Math.sin(t * 5 + i)); r(x - Math.round(w * k), y - (i + 1) * 7, Math.round(w * k) * 2 + 1, 7, b) }
   for (let i = 0; i < 4; i++) { const q = (t * .45 * sp + i / 4) % 1, k = 1 - q * .45; c.globalAlpha = (1 - q) * .95; loop(x, Math.round(y - q * 52), w * k, h * k, i % 2 ? '#ffffff' : b, 5, Math.floor(t * 30 * (i % 2 ? 1 : -1))) }
@@ -167,7 +165,7 @@ function drawPad(d) {
   const t = W.time, x = d.x, y = d.y, near = G.me && Math.hypot(G.me.x - x, (G.me.y - y) * 1.45) < 44;
   c.globalAlpha = .13 + .05 * Math.sin(t * 3); disc(x, y, 46, '#4aa8d0'); disc(x, y, 38, '#4aa8d0'); c.globalAlpha = 1; pic(padArt(), x - 33, y - 24);
   RUNES.forEach((R, i) => { const a = (i + .5) / 8 * Math.PI * 2 - Math.PI / 2, X = Math.round(x + Math.cos(a) * 26.5), Y = Math.round(y + Math.sin(a) * 17), on = near || Math.floor(t * 6) % 8 === i || Math.floor(t * 6 + 7) % 8 === i; r(X - 2, Y - 2, 5, 5, '#3a2f44'); R.forEach((s, j) => [...s].forEach((ch, k) => { if (ch === 'x') r(X + k - 1, Y + j - 1, 1, 1, on ? '#d5f6ff' : '#5aa8c0') })) });
-  gateway(x, y, 21, 12, '#2f86c0', '#8fe8ff', near, true);
+  gateway(x, y, 21, 12, '#2f86c0', '#8fe8ff', near);
 }
 export function drawDeco(d) {
   if (d.k === 'cat') { if (G.acct?.pet === 'cat') return;  r(d.x - 9, d.y - 1, 19, 3, 'rgba(20,16,28,.3)'); pic(napper(lookOf(G.acct, 'cat'))[Math.sin(W.time * 1.6) > 0 ? 1 : 0], d.x - 11, d.y - 12); const u = (W.time * .3) % 1; if (u < .7) { c.globalAlpha = 1 - u; r(d.x - 9 - u * 4, d.y - 14 - u * 12, 3, 1, '#efe0c0'); r(d.x - 8 - u * 4, d.y - 13 - u * 12, 1, 1, '#efe0c0'); r(d.x - 9 - u * 4, d.y - 12 - u * 12, 3, 1, '#efe0c0'); c.globalAlpha = 1 } }

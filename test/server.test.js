@@ -310,13 +310,14 @@ test('bare hands: a ranged weapon gives way to quick, weaker punches right in fr
   const near = hit(20), far = hit(80); assert.ok(near.fists > 40 && !near.shots, JSON.stringify(near)); assert.ok(!far.fists && far.shots, JSON.stringify(far)); assert.ok(near.lost > 1 && near.lost < 8, 'half as strong: ' + near.lost);
   h.slots[0] = 'sword'; assert.equal(hit(20).fists, 0, 'blades stay out');
 });
-test('potions are picked up by hand, and helpers take weapons nobody wants', () => {
+test('potions are picked up by hand, and helpers take a weapon they stand on for two seconds', () => {
   const w = new World(), h = w.add(1, 'P', newAccount()); w.start('priest'); const b = w.heroes.find(q => q.bot), q = w.L.rooms.find(q => q.type === 'start'); w.mobs = []; w.items = []; h.x = q.px; h.y = q.py; w.next = () => ({ s: h.seq + 1, x: 0, y: 0, aim: 0, d: 0, grab: w.grab }); use(w);
   h.hp = h.max - 1; w.items.push({ n: 901, type: 'hpot', x: h.x, y: h.y, t: 0 }); b.hp = b.max; for (let i = 0; i < 60; i++) w.step(); assert.equal(w.items.length, 1, 'walking over it does nothing'); w.grab = true; w.step(); w.grab = false; assert.equal(w.items.length, 0); assert.equal(h.hp, h.max);
   w.items.push({ n: 902, type: 'hpot', x: h.x, y: h.y, t: 0 }); w.grab = true; w.step(); w.grab = false; assert.equal(w.items.length, 1, 'not wasted at full health'); w.items = [];
-  const gold = Object.keys(WEAPONS).find(i => WEAPONS[i].rar === 'legendary' && !WEAPONS[i].e); h.slots = ['sword', 'pistol']; b.slots = ['mace', 'pistol']; w.items.push({ n: 903, type: 'weapon', id: gold, x: h.x + 60, y: h.y, t: 0 });
-  for (let i = 0; i < TICK * 8; i++) w.step(); assert.ok(!b.slots.includes(gold), 'the player gets a chance first'); for (let i = 0; i < TICK * 12; i++) w.step(); assert.ok(b.slots.includes(gold), 'then the helper takes it'); assert.ok(w.items.some(i => i.type === 'weapon' && ['mace', 'pistol'].includes(i.id)));
-  for (let i = 0; i < TICK * 20; i++) w.step(); assert.ok(b.slots.includes(gold), 'and keeps it');
+  h.slots = ['sword', 'pistol']; b.slots = ['mace', 'pistol']; b.cur = 1; const item = (n, id, o = {}) => (w.items = w.items.filter(i => i.type !== 'weapon'), w.items.push({ n, type: 'weapon', id, x: b.x, y: b.y, t: 0, ...o })), sec = s => { for (let i = 0; i < TICK * s; i++) { b.x = 1 * bx; b.y = by; w.step() } }; let bx = h.x + 20, by = h.y; b.x = bx; b.y = by;
+  item(903, 'katana', { fresh: true }); sec(1.8); assert.ok(b.grab > .8 && !b.slots.includes('katana')); sec(.4); assert.deepEqual(b.slots, ['mace', 'katana']); assert.equal(w.items.find(i => i.type === 'weapon').id, 'pistol');
+  item(904, 'axe'); sec(2.5); assert.equal(b.grab, 0, 'a rest first'); sec(2.8); assert.deepEqual(b.slots, ['mace', 'axe'], 'bringing another one gets the first one back'); const back = w.items.find(i => i.id === 'katana'); assert.ok(back?.fresh, 'and it still counts as a find');
+  item(905, 'spear', { price: 20 }); sec(6); assert.ok(!b.slots.includes('spear'), 'never takes from a shop'); item(906, 'spear'); bx += 40; sec(6); assert.ok(!b.slots.includes('spear'), 'only what it stands on');
 });
 test('the teleporter asks once each time you stand on it', () => {
   const w = new World(), h = w.add(1, 'P', newAccount()); use(w); const t = w.L.things.find(t => t.kind === 'table'), asked = () => w.ev.filter(e => e.e[0] === 'open' && e.e[1] === 'start').length; w.next = () => ({ s: h.seq + 1, x: 0, y: 0, aim: 0, d: 0 });
