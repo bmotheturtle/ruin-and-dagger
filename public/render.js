@@ -186,7 +186,7 @@ function drawBigChest(t){
   if(!t.off){text(on+' of '+need,x,y-52,on?'#7cff9a':'#8fe0f8');if(Math.floor(W.time*2)%3===0){const k=Math.floor(W.time*8)%6;r(x-14+k*6,y-32,1,3,'#fff');r(x-15+k*6,y-31,3,1,'#fff')}}}
 function drawThing(t){
   if(t.kind==='portal'){drawPortal(t.x,t.y);if(!(G.me&&Math.hypot(G.me.x-t.x,G.me.y-t.y)<24))text(t.label,t.x,t.y-58,'#ffffff')}
-  else if(t.kind==='table'){if(!(G.me&&Math.hypot(G.me.x-t.x,G.me.y-t.y)<24)&&G.phase!=='menu')text('Start a run',t.x,t.y-58,'#d5f6ff')}
+  else if(t.kind==='table'){if(!(G.me&&Math.hypot(G.me.x-t.x,G.me.y-t.y)<30)&&G.phase!=='menu')text('Start a run',t.x,t.y-58,'#d5f6ff')}
   else if(t.kind==='chest'&&t.who===4)drawBigChest(t);
   else if(t.kind==='can')drawCanSpot(t);
   else if(t.kind==='talk'){ /* a little sign: two arrows chasing each other, and the price */

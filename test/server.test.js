@@ -319,9 +319,9 @@ test('potions are picked up by hand, and helpers take a weapon they stand on for
   item(904, 'axe'); sec(2.5); assert.equal(b.grab, 0, 'a rest first'); sec(2.8); assert.deepEqual(b.slots, ['mace', 'axe'], 'bringing another one gets the first one back'); const back = w.items.find(i => i.id === 'katana'); assert.ok(back?.fresh, 'and it still counts as a find');
   item(905, 'spear', { price: 20 }); sec(6); assert.ok(!b.slots.includes('spear'), 'never takes from a shop'); item(906, 'spear'); bx += 40; sec(6); assert.ok(!b.slots.includes('spear'), 'only what it stands on');
 });
-test('the teleporter asks once each time you stand on it', () => {
-  const w = new World(), h = w.add(1, 'P', newAccount()); use(w); const t = w.L.things.find(t => t.kind === 'table'), asked = () => w.ev.filter(e => e.e[0] === 'open' && e.e[1] === 'start').length; w.next = () => ({ s: h.seq + 1, x: 0, y: 0, aim: 0, d: 0 });
-  h.x = t.x; h.y = t.y; for (let i = 0; i < 90; i++) w.step(); assert.equal(asked(), 1); h.x += 60; w.step(); h.x = t.x; for (let i = 0; i < 5; i++) w.step(); h.x += 60; for (let i = 0; i < 30; i++) w.step(); assert.equal(asked(), 1, 'just crossing it is fine');
+test('the camp teleporter only asks when you press the button, never by walking over it', () => {
+  const w = new World(), h = w.add(1, 'P', newAccount()); use(w); const t = w.L.things.find(t => t.kind === 'table'), asked = () => w.ev.filter(e => e.e[0] === 'open' && e.e[1] === 'start').length; w.next = () => ({ s: h.seq + 1, x: 0, y: 0, aim: 0, d: 0, grab: w.grab });
+  h.x = t.x; h.y = t.y; for (let i = 0; i < 90; i++) w.step(); assert.equal(asked(), 0); w.grab = true; w.step(); assert.equal(asked(), 1);
 });
 test('crafting: rarer weapons need more finds, and recipes learned before the change are kept', () => {
   assert.deepEqual(Object.values(NEED), [3, 4, 5, 6, 7, 8, 9]); const gold = Object.keys(WEAPONS).find(i => WEAPONS[i].rar === 'legendary'), { v, ...o } = { ...newAccount(), xp: xpAt(6), found: { [gold]: 2, axe: 2 } };

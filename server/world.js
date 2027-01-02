@@ -5,7 +5,7 @@ import { B, press } from '../shared/input.js';
 import { CIDS, OWN, STATES, newHero, updateHero, botInput } from '../shared/heroes.js';
 import { WEAPONS, WIDS } from '../shared/weapons.js';
 import { BUFFLEVELS, buy, cashIn, giveBuff } from '../shared/meta.js';
-import { THEMES, dress, kitOf, putCan, stepGarden, stepPad, stepSplash } from '../shared/world.js';
+import { THEMES, dress, kitOf, putCan, stepGarden, stepSplash } from '../shared/world.js';
 import { lookOf, lvl, unlockedBetween } from '../shared/profile.js';
 import { KINDS, addMob, updateMob } from '../shared/mobs.js';
 import { enter, newHaul, offerFor, outfit, stepGrab, stepItems, stepPicking, stepRooms, stepShots, stepThings, stepTimers, startRun, stepFriends, takeBuff, PETIDS, toCamp, spotFor } from '../shared/step.js';
@@ -141,7 +141,7 @@ export class World {
     this.marks = this.marks.filter(m => m.t > 0);
     for (const m of [...this.mobs]) if (!m.dead) { updateMob(m, DT); m.past.push({ x: m.x, y: m.y, z: m.z }); if (m.past.length > REWIND + 2) m.past.shift(); m.at = this.tick }
     this.mobs = this.mobs.filter(m => !m.dead);
-    stepShots(DT); stepThings(DT); stepFriends(DT); stepItems(DT); stepGrab(DT); if (!this.run) { stepPad(DT); stepSplash(); if (this.tick % 60 === 1) stepGarden() }
+    stepShots(DT); stepThings(DT); stepFriends(DT); stepItems(DT); stepGrab(DT); if (!this.run) { stepSplash(); if (this.tick % 60 === 1) stepGarden() }
     this.mobs = this.mobs.filter(m => !m.dead); this.actor = 0;
   }
 

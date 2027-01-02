@@ -136,7 +136,7 @@ const SHOPLEAST=['common','uncommon','rare','epic','mythic'];
 /* ---------- things you can use. kind decides the words here, the picture in the browser and the effect on the server ---------- */
 /* chests: 0 after every fight, 1 in chest rooms, 2 after elite rooms, 3 from bosses, 4 opens only when everyone stands on a plate */
 export const CHESTS=['Chest','Fine chest','Elite chest','Boss chest','Party chest'];
-export const THINGS={chest:{r:26,label:'Chest',verb:'Open'},plate:{r:0},forge:{r:32,label:'Workshop',verb:'Craft'},portal:{r:24,verb:'Go'},table:{r:22,label:'Teleporter',verb:'Start'},rack:{r:30,label:'Weapon rack',verb:'Browse'},talk:{r:24,label:'New stock',verb:'Refresh'},hero:{r:24,verb:'Look'},board:{r:28,label:'Quest board',verb:'Read'},pets:{r:20,label:'Pets',verb:'Look'},stash:{r:28,label:'Weapon chest',verb:'Open'},can:{r:20,label:'Watering can',verb:'Take'},plant:{r:21,label:'Thirsty plant',verb:'Water'},seat:{r:19,label:'Chair',verb:'Sit'}};
+export const THINGS={chest:{r:26,label:'Chest',verb:'Open'},plate:{r:0},forge:{r:32,label:'Workshop',verb:'Craft'},portal:{r:24,verb:'Go'},table:{r:30,label:'Teleporter',verb:'Start'},rack:{r:30,label:'Weapon rack',verb:'Browse'},talk:{r:24,label:'New stock',verb:'Refresh'},hero:{r:24,verb:'Look'},board:{r:28,label:'Quest board',verb:'Read'},pets:{r:20,label:'Pets',verb:'Look'},stash:{r:28,label:'Weapon chest',verb:'Open'},can:{r:20,label:'Watering can',verb:'Take'},plant:{r:21,label:'Thirsty plant',verb:'Water'},seat:{r:19,label:'Chair',verb:'Sit'}};
 export const thing=o=>({...THINGS[o.kind],...o,...(o.kind==='portal'?{label:L.n===14?'The way out':'To '+stageName(L.n+1)}:o.kind==='hero'?{label:CHARS[o.who].n}:o.kind==='chest'?{label:CHESTS[o.who||0],r:o.who===4?0:26}:{})});
 export const addChest=(x,y,grade=0,from=null)=>addThing({kind:'chest',x,y:y+4,who:grade,from});
 export const humans=()=>W.heroes.filter(h=>!h.bot);
@@ -192,8 +192,6 @@ function freeWeapon(h,t){
   puff(t.x,t.y-12,26,['#f0c750','#f4f4f0'],100);sfx('clear');h.slots[1]=a.carry;tell(h,WEAPONS[a.carry].n+' for your next run',2.4);W.changed?.(h)}
 /* server, in camp: which plants are dry right now. The garden shown is the first player's */
 export function stepGarden(){const a=humans()[0]?.acct;for(const t of L.things)if(t.kind==='plant')t.off=!thirsty(a,t.who)}
-/* server, in camp: standing on the teleporter for a moment asks where to go. Step off and on again to be asked again */
-export function stepPad(dt){const t=L.things.find(q=>q.kind==='table');if(t)for(const h of humans()){const on=h.state==='ok'&&!h.sit&&Math.hypot(h.x-t.x,(h.y-t.y)*1.45)<19,was=h.pad||0;h.pad=on?was+dt:0;if(on&&was<.25&&h.pad>=.25){W.src=t;sfx('zap');showTo(h,'open','start')}}}
 /* what this player has bought for a character */
 export const kitOf=(a,who)=>({lv:a?.ups[who]||0,abi:a?.ab[who]||0,skin:a?.skin[who]||0});
 /* in camp: become the character the account says, with everything bought for them */

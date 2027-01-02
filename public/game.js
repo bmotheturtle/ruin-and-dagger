@@ -135,6 +135,8 @@ cv.addEventListener('pointerdown',e=>{
   const z=u.z.slots||1;if(x>u.slots[0]-2-(G.me.can?26*z:0)&&x<u.slots[0]+51*z+2&&y>u.slots[1]-3&&y<u.slots[1]+19*z+1)return tap(B.swap);
   if(near2(x,y,u.skill,(G.touch?rad(u,'skill'):u.q)+3))return tap(B.ab);
   if(near2(x,y,u.act,(G.touch?rad(u,'act'):u.q)+4)&&nearItem(G.me))return tap(B.grab);
+  /* in camp the teleporter itself can be tapped too, once you stand by it */
+  if(L.kind==='lobby'&&e.button!==2){const it=nearItem(G.me);if(it?.kind==='table'&&Math.hypot(x0+cam.ox-it.x,(y0+cam.oy-it.y)*1.4)<32){tap(B.grab);return}}
   if(!G.touch){G.mouse={x:x0,y:y0,on:true,down:e.button===0};if(e.button===2)tap(B.swap);return}
   /* on a button: that one. Anywhere else: whichever of the two is on that side of the screen */
   const onFire=near2(x,y,u.fire,rad(u,'fire')+2),onStick=near2(x,y,u.stick,rad(u,'stick')+2),left=x<clamp((u.stick[0]+u.fire[0])/2,SAFE.w*.3,SAFE.w*.7);
