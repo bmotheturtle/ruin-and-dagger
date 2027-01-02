@@ -6,7 +6,7 @@ import { G, INK, P, SAFE, SET, VH, VW, begin, c, cam, disc, label, look, mk, pic
 import { aimOf } from '/shared/mobs.js';
 import { RESTOCK, CAMP, FL, LQ, T, WL, cell, fights, stageName, thash } from '/shared/world.js';
 import { LEAF } from '/fx.js';
-import { drawCanSpot, drawDeco, drawFurn, drawPet, paintHome, seatFront } from '/home.js';
+import { drawCanSpot, drawDeco, drawFurn, drawPadTop, drawPet, paintHome, seatFront } from '/home.js';
 import { lightAt } from '/shared/step.js';
 import { BH, BW, TURRETBASE, bossPic, ring, turretGun } from '/bossart.js';
 import { BUFFS, CHARPRICE, PASSIVE, has } from '/shared/meta.js';
@@ -262,7 +262,7 @@ function drawWorld(){
   const D=[];const add=(y,f)=>D.push([y,f]);
   for(const p of L.props)if(vis(p.x,p.y,60))add(p.kind==='counter'?p.y+p.h:p.y+p.h,()=>drawProp(p));
   if(L.keeper){const k=L.keeper;add(k.y,()=>{shade(k.x,k.y,14);pic(frames('keeper').idle[Math.floor(W.time*2)%2][0][(G.me?.x||0)<k.x-10?1:0],k.x-13,k.y-31)})}
-  for(const d of L.deco||[])if(vis(d.x,d.y))add(d.k==='pad'?-1e9:d.y,()=>drawDeco(d));
+  for(const d of L.deco||[])if(vis(d.x,d.y)){add(d.k==='pad'?-1e9:d.y,()=>drawDeco(d));if(d.k==='pad')add(d.y,()=>drawPadTop(d))}
   for(const g of L.gates)add(g.h?(g.y+1)*T-2:(g.y+1.4)*T,()=>drawGate(g));
   for(const t of L.things)if(vis(t.x,t.y))add(t.kind==='portal'?t.y-14:t.y,()=>drawThing(t));
   for(const i of W.items)if(vis(i.x,i.y))add(i.y,()=>sub(i.x,i.y,()=>drawItem(i)));
