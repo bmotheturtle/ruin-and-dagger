@@ -11,7 +11,7 @@ import { B, packInput, readInput } from '../shared/input.js';
 import { DT, TAU, TICK, dist, newState, use } from '../shared/state.js';
 import { CHARS, CIDS, flowTo, hurt, newHero, updateHero } from '../shared/heroes.js';
 import { RAR, WEAPONS, WIDS, critOf, rollWeapon } from '../shared/weapons.js';
-import { BUFFLEVELS, BUFFS, NEED, buy, cashFor, giveBuff, newAccount, readAccount } from '../shared/meta.js';
+import { BUFFLEVELS, BUFFS, NEED, buy, cashFor, cleanPads, giveBuff, newAccount, readAccount } from '../shared/meta.js';
 import { PETPIC } from '../public/petart.js';
 import { CRAFTLVL, PETS, QUEST, UNLOCKS, claimQuest, freshQuests, levelOf, lvl, openQuests, questsFor, tally, xpAt } from '../shared/profile.js';
 import { addMob, hitMob } from '../shared/mobs.js';
@@ -368,4 +368,13 @@ test('a run pauses and carries on for the whole party, whoever asks', async () =
   for (let i = 0; i < 150; i++) { const me = a.log.findLast(m => m.t === 's').me, dx = pad.x - me.x, dy = pad.y + 20 - me.y, d = Math.hypot(dx, dy); if (d < 30) break; a.say({ t: 'i', s: s += 2, a: Array(2).fill(packInput(dx / d, dy / d, 0, 0, 0)) }); await new Promise(r => setTimeout(r, 33)) }
   a.say({ t: 'go' }); await b.until(m => m.t === 's' && m.lv?.kind === 'dungeon'); b.say({ t: 'pause', on: true }); const p = await a.until(m => m.t === 'paused' && m.on); assert.equal(p.by, 'Waiter'); await new Promise(r => setTimeout(r, 120)); const k = a.log.filter(m => m.t === 's').length; await new Promise(r => setTimeout(r, 250)); assert.ok(a.log.filter(m => m.t === 's').length - k < 3, 'the world stands still');
   a.say({ t: 'pause', on: false }); await b.until(m => m.t === 'paused' && !m.on); a.ws.close(); b.ws.close();
+});
+test('the trader swaps the whole counter for 25 cash, and not for less', () => {
+  const w = world('rogue'); use(w); const h = w.heroes[0], t = w.L.things.find(t => t.kind === 'talk'), ids = () => w.items.filter(i => i.bank != null).map(i => i.id + i.price).join(), was = ids(); h.x = t.x; h.y = t.y + 8;
+  h.acct.cash = 24; useThing(h, t); assert.equal(h.acct.cash, 24); assert.equal(ids(), was); h.acct.cash = 60; useThing(h, t); assert.equal(h.acct.cash, 35); assert.notEqual(ids(), was); assert.equal(w.items.filter(i => i.bank != null).length, 4);
+});
+test('touch buttons are kept with the account and bad ones are thrown away', async () => {
+  assert.equal(cleanPads('x'), null); assert.deepEqual(cleanPads({ btn: 7, wide: { fire: [2, 0, 1], stick: [.1, .9, 1.2], __proto__x: [0, 0, 1] }, tall: 5 }), { btn: 1, wide: { stick: [.1, .9, 1.2] }, tall: {} });
+  const cookie = await account('Padsy'), a = play(cookie); assert.equal((await a.until(m => m.t === 'hello')).acct.pads, null); const pads = { btn: 2, wide: { fire: [.8, .7, 1.4] }, tall: {} }; a.say({ t: 'pads', p: pads }); await new Promise(r => setTimeout(r, 150)); a.ws.close(); await a.shut;
+  const b = play(cookie); assert.deepEqual((await b.until(m => m.t === 'hello')).acct.pads, pads); b.say({ t: 'solo' }); await b.until(m => m.t === 's'); b.say({ t: 'pads', p: { ...pads, btn: 0 } }); await new Promise(r => setTimeout(r, 150)); b.ws.close(); await b.shut; const c = play(cookie); assert.equal((await c.until(m => m.t === 'hello')).acct.pads.btn, 0); c.ws.close();
 });

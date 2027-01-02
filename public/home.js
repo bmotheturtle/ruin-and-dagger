@@ -137,14 +137,37 @@ const padArt = () => PAD ||= mk(66, 48, () => {
     for (let i = 0; i < 16; i++) { const a = (i + .5) / 16 * Math.PI * 2; for (let q = 0; q < 6; q++) r(33 + Math.cos(a) * (31 - q), 24 + Math.sin(a) * (21 - q), 1, 1, '#4a3d52') }
     for (const [x, y] of [[6, 18], [52, 9], [14, 40], [58, 30]]) { r(x, y, 2, 1, '#6fa04a'); r(x + 1, y + 1, 2, 1, '#4f7a3a') }
 });
+/* ---------- teleporters: a spinning whirl of light, crystals circling it and rings of light rising out of it ---------- */
+const hex = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16)), mixC = (a, b, t) => { const p = hex(a), q = hex(b); return '#' + p.map((v, i) => Math.round(v + (q[i] - v) * t).toString(16).padStart(2, '0')).join('') };
+const WHIRL = {}, TURNS = 16;
+/* one third of a turn in 16 pictures; the three arms look the same, so it never jumps */
+const whirl = (w, h, a, b) => WHIRL[w + a + b] ||= (() => {
+  const C = ['#ffffff', mixC(b, '#ffffff', .55), b, a, mixC(a, '#140f24', .5), mixC(a, '#140f24', .78)];
+  return Array.from({ length: TURNS }, (_, f) => mk(w * 2 + 3, h * 2 + 3, () => { for (let y = -h; y <= h; y++) for (let x = -w; x <= w; x++) {
+    const X = x / (w + .4), Y = y / (h + .4), d = Math.hypot(X, Y); if (d > 1) continue; const v = Math.sin(3 * Math.atan2(Y, X) + 9 * Math.sqrt(d) + f / TURNS * Math.PI * 2) + (.45 - d) * .9;
+    r(x + w + 1, y + h + 1, 1, 1, d < .13 ? C[0] : d < .24 ? C[1] : d > .93 ? C[1] : v > 1.02 ? C[1] : v > .62 ? C[2] : v > .1 ? C[3] : v > -.5 ? C[4] : C[5]) } })) })();
+const shard = (x, y, a, b) => { r(x - 2, y - 3, 5, 7, INK); r(x - 1, y - 4, 3, 9, INK); r(x - 1, y - 2, 3, 5, a); r(x, y - 3, 1, 7, a); r(x - 1, y - 2, 1, 4, b); r(x, y - 3, 1, 2, '#ffffff') };
+const loop = (x, y, w, h, f, gap = 0, off = 0) => { const n = Math.ceil(w * 6.3); for (let i = 0; i < n; i++) if (!gap || (i + off + 9999) % (gap * 2) < gap) { const a = i / n * Math.PI * 2; r(x + Math.cos(a) * w, y + Math.sin(a) * h, 1, 1, f) } };
+export function gateway(x, y, w, h, a, b, near, stone = false) {
+  const t = W.time, sp = near ? 2 : 1; x = Math.round(x); y = Math.round(y);
+  /* light on the floor around it */
+  if (!stone) for (const [k, o] of [[1.75, .1], [1.42, .16], [1.2, .24]]) { c.globalAlpha = o * (.8 + .2 * Math.sin(t * 3)); const H = Math.round(h * k), V = w * k; for (let j = -H; j <= H; j++) { const q = Math.round(Math.sqrt(1 - (j / (H + .5)) ** 2) * V); r(x - q, y + j, q * 2 + 1, 1, a) } } c.globalAlpha = 1;
+  const orbit = back => { for (let i = 0; i < 6; i++) { const A = t * .9 * sp + i / 6 * Math.PI * 2, s = Math.sin(A); if (s < 0 === back) shard(Math.round(x + Math.cos(A) * (w + 7)), Math.round(y + s * (h + 5) - 9 + Math.sin(t * 2.4 + i * 1.7) * 2), a, b) } };
+  orbit(true);
+  if (!stone) for (let j = -h - 2; j <= h + 2; j++) { const q = Math.round(Math.sqrt(1 - (j / (h + 2.5)) ** 2) * (w + 2)); r(x - q, y + j, q * 2 + 1, 1, INK) }
+  const F = whirl(w, h, a, b); pic(F[Math.floor(t * 14 * sp) % TURNS], x - w - 1, y - h - 1);
+  /* light coming out of it: a soft column, rings and sparks on their way up */
+  for (const [k, o] of [[.8, .1], [.5, .12], [.22, .2]]) for (let i = 0; i < 9; i++) { c.globalAlpha = o * (1 - i / 9) * (.8 + .2 * Math.sin(t * 5 + i)); r(x - Math.round(w * k), y - (i + 1) * 7, Math.round(w * k) * 2 + 1, 7, b) }
+  for (let i = 0; i < 4; i++) { const q = (t * .45 * sp + i / 4) % 1, k = 1 - q * .45; c.globalAlpha = (1 - q) * .95; loop(x, Math.round(y - q * 52), w * k, h * k, i % 2 ? '#ffffff' : b, 5, Math.floor(t * 30 * (i % 2 ? 1 : -1))) }
+  for (let i = 0; i < 12; i++) { const q = (t * .6 * sp + i / 12) % 1, A = i * 2.4 + q * 2.5; c.globalAlpha = 1 - q; r(x + Math.cos(A) * w * (.85 - q * .5), y + Math.sin(A) * h * (.85 - q * .5) - q * 58, q < .5 ? 2 : 1, q < .5 ? 3 : 2, i % 3 ? b : '#ffffff') }
+  c.globalAlpha = 1; orbit(false);
+}
 const RUNES = ['x.x|.x.|x.x', 'xx.|.xx|.x.', '.x.|xxx|.x.', 'x..|xxx|..x', 'xxx|x..|xxx', '.xx|x..|.xx', 'x.x|xxx|x.x', 'xx.|x.x|xx.'].map(s => s.split('|'));
 function drawPad(d) {
-  const t = W.time, x = d.x, y = d.y, near = G.me && Math.hypot(G.me.x - x, (G.me.y - y) * 1.45) < 30;
-  pic(padArt(), x - 33, y - 24);
-  RUNES.forEach((R, i) => { const a = i / 8 * Math.PI * 2 - Math.PI / 2, X = Math.round(x + Math.cos(a) * 18), Y = Math.round(y + Math.sin(a) * 9.5), on = near || Math.floor(t * 3) % 8 === i; R.forEach((s, j) => [...s].forEach((ch, k) => { if (ch === 'x') r(X + k - 1, Y + j - 1, 1, 1, on ? '#d5f6ff' : '#5aa8c0') })) });
-  const pulse = .5 + .5 * Math.sin(t * 2.4); c.globalAlpha = .16 + .12 * pulse + (near ? .15 : 0); for (let j = -5; j <= 5; j++) { const h = Math.floor(Math.sqrt(1 - (j / 5.5) ** 2) * 11); r(x - h, y + j, h * 2, 1, '#8fe0f8') } c.globalAlpha = 1;
-  r(x - 1, y - 3, 2, 7, '#8fe0f8'); r(x - 4, y - 1, 8, 2, '#8fe0f8'); r(x - 1, y - 1, 2, 2, '#ffffff');
-  for (let i = 0; i < 7; i++) { const q = (t * (near ? .8 : .4) + i / 7) % 1, a = i * 2.4; c.globalAlpha = (1 - q) * .9; r(x + Math.cos(a) * (9 + i % 3 * 4), y + Math.sin(a) * 6 - q * (near ? 34 : 20), 1, 2, i % 2 ? '#8fe0f8' : '#ffffff') } c.globalAlpha = 1;
+  const t = W.time, x = d.x, y = d.y, near = G.me && Math.hypot(G.me.x - x, (G.me.y - y) * 1.45) < 44;
+  c.globalAlpha = .13 + .05 * Math.sin(t * 3); disc(x, y, 46, '#4aa8d0'); disc(x, y, 38, '#4aa8d0'); c.globalAlpha = 1; pic(padArt(), x - 33, y - 24);
+  RUNES.forEach((R, i) => { const a = (i + .5) / 8 * Math.PI * 2 - Math.PI / 2, X = Math.round(x + Math.cos(a) * 26.5), Y = Math.round(y + Math.sin(a) * 17), on = near || Math.floor(t * 6) % 8 === i || Math.floor(t * 6 + 7) % 8 === i; r(X - 2, Y - 2, 5, 5, '#3a2f44'); R.forEach((s, j) => [...s].forEach((ch, k) => { if (ch === 'x') r(X + k - 1, Y + j - 1, 1, 1, on ? '#d5f6ff' : '#5aa8c0') })) });
+  gateway(x, y, 21, 12, '#2f86c0', '#8fe8ff', near, true);
 }
 export function drawDeco(d) {
   if (d.k === 'cat') { if (G.acct?.pet === 'cat') return;  r(d.x - 9, d.y - 1, 19, 3, 'rgba(20,16,28,.3)'); pic(napper(lookOf(G.acct, 'cat'))[Math.sin(W.time * 1.6) > 0 ? 1 : 0], d.x - 11, d.y - 12); const u = (W.time * .3) % 1; if (u < .7) { c.globalAlpha = 1 - u; r(d.x - 9 - u * 4, d.y - 14 - u * 12, 3, 1, '#efe0c0'); r(d.x - 8 - u * 4, d.y - 13 - u * 12, 1, 1, '#efe0c0'); r(d.x - 9 - u * 4, d.y - 12 - u * 12, 3, 1, '#efe0c0'); c.globalAlpha = 1 } }

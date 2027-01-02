@@ -39,7 +39,14 @@ export function craftCost(id) {
 }
 
 /* ---------- accounts ---------- */
-export const newAccount = () => ({ cash: 0, who: 'rogue', chars: ['rogue'], ups: {}, ab2: [], ab: {}, skins: {}, skin: {}, found: {}, parts: { iron: 0, bone: 0, gear: 0, crystal: 0, core: 0 }, carry: null, run: null, know: [], xp: 0, wins: 0, pet: null, look: {}, garden: {}, quests: null, freebie: false, v: 3 });
+export const newAccount = () => ({ cash: 0, who: 'rogue', chars: ['rogue'], ups: {}, ab2: [], ab: {}, skins: {}, skin: {}, found: {}, parts: { iron: 0, bone: 0, gear: 0, crystal: 0, core: 0 }, carry: null, run: null, know: [], xp: 0, wins: 0, pet: null, look: {}, garden: {}, pads: null, quests: null, freebie: false, v: 3 });
+/* where somebody put their touch buttons: { btn: 0 to 2, wide: { fire: [x, y, size] }, tall: {} }. Anything else is thrown away */
+const num = (v, a, b) => typeof v === 'number' && v >= a && v <= b;
+export function cleanPads(p) {
+  if (!p || typeof p !== 'object' || Array.isArray(p)) return null; const o = { btn: [0, 1, 2].includes(p.btn) ? p.btn : 1 };
+  for (const k of ['wide', 'tall']) { o[k] = {}; for (const b of ['stick', 'fire', 'skill', 'act', 'slots']) { const q = p[k]?.[b]; if (Array.isArray(q) && num(q[0], 0, 1) && num(q[1], 0, 1) && num(q[2], .6, 2)) o[k][b] = q.slice(0, 3).map(v => Math.round(v * 1e4) / 1e4) } }
+  return o;
+}
 /* saved data from any older version becomes a complete account */
 export function readAccount(json, old = {}, stats = null) {
   const a = newAccount(); let o = null; try { o = json ? JSON.parse(json) : null } catch { /* unreadable: start from what else is known */ }
@@ -52,6 +59,7 @@ export function readAccount(json, old = {}, stats = null) {
     if (a.know.length) a.xp = Math.max(a.xp, xpAt(5)); // nobody loses the workshop they were already using
   }
   if (o && (o.v || 1) < 3) { const q = (o.v || 1) < 2 ? NEED1 : NEED2; for (const id in a.found) if (WEAPONS[id] && a.found[id] >= q[WEAPONS[id].rar] && !a.know.includes(id)) a.know.push(id); a.v = 3 }
+  a.pads = cleanPads(a.pads);
   if (a.pet && !Object.hasOwn(PETS, String(a.pet))) a.pet = null;
   const look = {}; for (const k in PETS) { const i = a.look?.[k]; if (Number.isInteger(i) && PETS[k].looks[i]?.[1] <= lvl(a)) look[k] = i } a.look = look;
   return a;

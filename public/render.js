@@ -4,9 +4,9 @@ import { GAPS, GAPW, L, TAU, W, clamp, pick, rnd } from '/shared/state.js';
 import { skinOf, ABICON, ANVIL, BADGE, BARREL, CASH, CHESTART, COIN, COINS, CRATE, CROWN, CRYSB, CRYSP, DEADTREE, ENCHUNK, EPOT, GEM, GHOSTS, GOLDCHUNK, GRAVE, HEART, HPOT, ICEROCK, PARTART, PINE, SHIELDI, SKULL, buffPic, drawRot, frames, icon, mobArt, pillar, treeArt } from '/art.js';
 import { G, INK, P, SAFE, SET, VH, VW, begin, c, cam, disc, label, look, mk, pic, pline, r, ringPx, snap, sub, sx_, sy_, text, textW, tint } from '/draw.js';
 import { aimOf } from '/shared/mobs.js';
-import { CAMP, FL, LQ, T, WL, cell, fights, stageName, thash } from '/shared/world.js';
+import { RESTOCK, CAMP, FL, LQ, T, WL, cell, fights, stageName, thash } from '/shared/world.js';
 import { LEAF } from '/fx.js';
-import { drawCanSpot, drawDeco, drawFurn, drawPet, paintHome, seatFront } from '/home.js';
+import { drawCanSpot, drawDeco, drawFurn, drawPet, gateway, paintHome, seatFront } from '/home.js';
 import { lightAt } from '/shared/step.js';
 import { BH, BW, TURRETBASE, bossPic, ring, turretGun } from '/bossart.js';
 import { BUFFS, CHARPRICE, PASSIVE, has } from '/shared/meta.js';
@@ -110,14 +110,7 @@ function statusFx(m,x,y){const R=m.rad;
   if(m.poison>0)r(x-3+Math.sin(W.time*7)*4,y-m.mid*2-(W.time*14%8),2,2,'#7ddc4a');
   if(m.stun>0&&m.kind!=='dummy'){for(let i=0;i<3;i++){const a=W.time*5+i*2.1;r(x+Math.cos(a)*8,y-m.mid*2-6+Math.sin(a)*2,2,2,'#fff6c8')}}
   if(m.slow>0){r(x-R,y-2,3,2,'#a8e0ff');r(x+R-4,y-3,3,2,'#a8e0ff')}}
-/* a tall beam of light over anything that takes you somewhere */
-function beacon(x,y,a,b,H=92){
-  const t=W.time,k=.75+.25*Math.sin(t*3);for(const[w,o]of[[15,.1],[9,.14],[4,.26]])for(let i=0;i<8;i++){c.globalAlpha=o*k*(1-i/8);r(x-w,y-(i+1)*H/8,w*2,H/8,i%2?a:b)}c.globalAlpha=1;
-  for(let i=0;i<9;i++){const q=(t*.55+i/9)%1,A=i*2.4;c.globalAlpha=(1-q)*.9;r(x+Math.cos(A)*(5+i%3*5),y-q*H*.8,1,3,i%2?b:'#ffffff')}c.globalAlpha=1;
-}
-function drawPortal(x,y,s){const col=L.theme.fire,t=W.time;c.globalAlpha=.22+.08*Math.sin(t*4);disc(x,y,30*s,col[1]);c.globalAlpha=1;
-  for(let j=-13;j<=13;j++){const h=Math.floor(Math.sqrt(1-(j/13.5)**2)*24);r(x-h-1,y+j,h*2+2,1,INK);if(Math.abs(j)<13)r(x-h,y+j,h*2,1,j<0?'#2b2440':'#1a1730')}
-  for(let i=4;i>0;i--)ringPx(x,y,5.6*i*s,i%2?col[0]:col[1],3+i,Math.floor(t*(i%2?22:-16)),.55);ringPx(x,y,24,col[1],0,0,.55);disc(x,y,3,P.w);beacon(x,y,col[0],col[1])}
+function drawPortal(x,y){const[a,b]=L.theme.fire;gateway(x,y,26,15,a,b,G.me&&Math.hypot(G.me.x-x,G.me.y-y)<44)}
 
 /* ---------- painting the floor and walls once per level ---------- */
 export function paintGround(){
@@ -182,10 +175,12 @@ function drawBigChest(t){
   shade(x,y+1,42,5);if(!t.off){c.globalAlpha=.16+.08*Math.sin(W.time*4);disc(x,y-14,30,'#4fd8c0');c.globalAlpha=1}pic(BIGCHEST[t.off?1:0],x-22,y-39);
   if(!t.off){text(on+' of '+need,x,y-52,on?'#7cff9a':'#8fe0f8');if(Math.floor(W.time*2)%3===0){const k=Math.floor(W.time*8)%6;r(x-14+k*6,y-32,1,3,'#fff');r(x-15+k*6,y-31,3,1,'#fff')}}}
 function drawThing(t){
-  if(t.kind==='portal'){drawPortal(t.x,t.y,1);if(!(G.me&&Math.hypot(G.me.x-t.x,G.me.y-t.y)<24))text(t.label,t.x,t.y-44,'#ffffff')}
-  else if(t.kind==='table'){beacon(t.x,t.y,'#4aa8d0','#a8ecff',84);if(!(G.me&&Math.hypot(G.me.x-t.x,G.me.y-t.y)<24)&&G.phase!=='menu')text('Start a run',t.x,t.y-44,'#d5f6ff')}
+  if(t.kind==='portal'){drawPortal(t.x,t.y);if(!(G.me&&Math.hypot(G.me.x-t.x,G.me.y-t.y)<24))text(t.label,t.x,t.y-58,'#ffffff')}
+  else if(t.kind==='table'){if(!(G.me&&Math.hypot(G.me.x-t.x,G.me.y-t.y)<24)&&G.phase!=='menu')text('Start a run',t.x,t.y-58,'#d5f6ff')}
   else if(t.kind==='chest'&&t.who===4)drawBigChest(t);
   else if(t.kind==='can')drawCanSpot(t);
+  else if(t.kind==='talk'){ /* a little sign: two arrows chasing each other, and the price */
+    const x=t.x,y=t.y-5,ok=(G.acct?.cash||0)>=RESTOCK;r(x-21,y-8,42,16,INK);r(x-20,y-7,40,14,'#6c4632');r(x-20,y-7,40,1,'#ab7c52');r(x-20,y+6,40,1,'#4d3228');['..ooo.o','.o...oo','o...ooo','.......','ooo...o','oo...o.','o.ooo..'].forEach((s,j)=>[...s].forEach((q,i)=>{if(q==='o')r(x-17+i,y-3+j,1,1,'#ffe08a')}));pic(CASH,x-7,y-4);text(RESTOCK,x+6,y-4,ok?'#a8f0a0':'#ff7a86',1)}
   else if(t.kind==='chest'){shade(t.x,t.y+1,18);const A=CHESTART[t.who||0];if(t.who>1&&!t.off){c.globalAlpha=.15+.07*Math.sin(W.time*4);disc(t.x,t.y-7,17,['','','#cf8aff','#ff9a4a','#4fd8c0'][t.who]);c.globalAlpha=1}pic(A[t.off?1:0],t.x-9,t.y-14);if(t.who===3&&!t.off){r(t.x-3,t.y-15,6,5,INK);r(t.x-2,t.y-14,4,3,'#fff8e2');r(t.x-1,t.y-13,1,1,INK);r(t.x+1,t.y-13,1,1,INK)}if(!t.off&&Math.floor(W.time*2+t.x)%4===0){const k=Math.floor(W.time*8)%4;r(t.x-6+k*4,t.y-15,1,3,'#fff');r(t.x-7+k*4,t.y-14,3,1,'#fff')}}
   else if(t.kind==='rack'){shade(t.x,t.y,44);r(t.x-23,t.y-20,46,20,INK);r(t.x-22,t.y-19,44,3,'#8a5a3a');r(t.x-22,t.y-5,44,4,'#6a452e');r(t.x-22,t.y-16,44,11,'#3a2b30');['sword','axe','shortbow','pistol'].forEach((id,i)=>{const k=icon(id);pic(k,t.x-17+i*11-k.width/2+2,t.y-11-k.height/2)})}
   else if(t.kind==='hero'){const x=t.x,y=t.y-4;r(x-12,y-1,24,8,INK);r(x-11,y,22,6,'#94727a');r(x-11,y,22,2,'#b89098');if(G.me&&G.me.who===t.who){c.globalAlpha=.25+.1*Math.sin(W.time*4);disc(x,y-10,16,'#f0c750');c.globalAlpha=1}{const own=G.acct?.chars.includes(t.who);c.globalAlpha=own?1:.55;pic(frames(t.who,G.acct?.skin[t.who]||0).idle[Math.floor(W.time*2.2+x)%2][0][0],x-13,y-31);c.globalAlpha=1;if(!own&&G.acct){const n=CHARPRICE[t.who],w=textW(n);pic(CASH,x-(w+13)/2,y+8);text(n,x-(w+13)/2+13,y+8,G.acct.cash>=n?'#a8f0a0':'#ff9aa5',1)}}}
@@ -279,8 +274,7 @@ function drawWorld(){
   for(const e of W.ringFx){if(e.fill){c.globalAlpha=.4*(1-e.R/e.max);disc(e.x,e.y,e.R,e.fill);c.globalAlpha=1}ringPx(e.x,e.y,e.R,e.col,0,0,.85);ringPx(e.x,e.y,e.R-1,e.col,2,0,.85)}
   for(const g of W.gusts){c.globalAlpha=Math.min(1,g.t*5)*.85;c.fillStyle=g.c;for(let i=0;i<g.n;i++)c.fillRect(sx_(g.x-g.dx*i),sy_(g.y-g.dy*i),1,1);c.globalAlpha=1}
   for(const p of W.parts){c.fillStyle=p.c;c.fillRect(sx_(p.x),sy_(p.y),p.z,p.z)}
-  for(const n of W.nums)if(!n.crit)sub(n.x,n.y,()=>text(n.s,n.x,n.y,n.col));
-  for(const n of W.nums)if(n.crit){const z=n.t>.8?3:2,cx=sx_(n.x),cy=sy_(n.y);c.save();c.translate(cx,cy);c.scale(z,z);text(n.s,0,-4,n.t>.75?'#ffffff':n.col);c.restore()} /* critical hits are twice the size */
+  for(const n of W.nums)sub(n.x,n.y,()=>text(n.s,n.x,n.y,n.crit&&n.t>.78?'#ffffff':n.col)); /* critical hits flash white, then stay orange */
   pointers();
 }
 

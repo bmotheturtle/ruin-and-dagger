@@ -148,8 +148,12 @@ let drag=null;
 const putPad=(k,x,y,s)=>{const key=layKey();SET.lay={...SET.lay,[key]:{...SET.lay?.[key],[k]:[clamp(x/SAFE.w,0,1),clamp(y/SAFE.h,0,1),s]}}},padAt=(u,k)=>k==='slots'?[u.slots[0]+25.5*u.z.slots,u.slots[1]+9.5*u.z.slots]:u[k];
 function grabPad(e,x,y){const u=ui();let best=null,d=1e9;for(const k in PADS){const p=padAt(u,k),q=Math.hypot(x-p[0],y-p[1])-(k==='slots'?22*u.z.slots:rad(u,k));if(q<d){d=q;best=k}}if(d>12)return;G.pad=best;const p=padAt(u,best);drag={id:e.pointerId,k:best,dx:p[0]-x,dy:p[1]-y};try{cv.setPointerCapture(e.pointerId)}catch{}editBar()}
 function dragPad(e,x,y){if(!drag||drag.id!==e.pointerId)return;putPad(drag.k,x+drag.dx,y+drag.dy,ui().z[drag.k])}
+/* the touch buttons belong to the account, so they are the same on every device. The newest change counts */
+const myPads=()=>({btn:SET.btn,wide:SET.lay?.wide||{},tall:SET.lay?.tall||{}});
+export function sharePads(){if(G.acct)G.acct.pads=myPads();net.send({t:'pads',p:myPads()})}
+function fromAccount(p){if(p){SET.btn=p.btn;SET.lay={wide:p.wide,tall:p.tall};saveSet()}else if(Object.values(SET.lay||{}).some(l=>Object.keys(l).length))sharePads()}
 export function sizePad(by){const u=ui(),k=G.pad,p=padAt(u,k);putPad(k,p[0],p[1],clamp(Math.round((u.z[k]+by)*10)/10,.6,2));saveSet()}
-export function editPads(on){G.phase=on?'edit':G.me?'pause':'menu';G.pad='fire';drag=null;if(on)hide();saveSet();editBar(on)}
+export function editPads(on){G.phase=on?'edit':G.me?'pause':'menu';G.pad='fire';drag=null;if(on)hide();saveSet();if(!on)sharePads();editBar(on)}
 const lift=e=>{if(drag?.id===e.pointerId){drag=null;saveSet()}if(G.tipBy===e.pointerId){G.tipBy=null;G.buffTip=null;hideTip()}if(e.pointerType==='mouse')G.mouse.down=false;if(G.stick&&G.stick.id===e.pointerId)G.stick=null;if(G.fire&&G.fire.id===e.pointerId)G.fire=null};
 for(const k of['pointerup','pointercancel','lostpointercapture'])cv.addEventListener(k,lift);
 /* no fingers left on the glass: nothing can still be held */
@@ -173,7 +177,7 @@ function begin2(){
   G.me=G.mine=null;pending=[];outbox=[];taps=0;acc=0;snaps=[];clock=0;G.over=null;G.held=false;live=true;G.phase='play';hide();
   if(G.party?.solo)net.send({t:'pause',on:false})}
 export const net=new Net({
-  hello(m){G.user=m.user;G.stats=m.stats;G.acct=m.acct;quiet();menu('title')},
+  hello(m){G.user=m.user;G.stats=m.stats;G.acct=m.acct;fromAccount(m.acct?.pads);quiet();menu('title')},
   acct(m){G.acct=m.a;refresh()},
   room(m){const old=G.party;G.party=m;if(live&&old&&!m.solo&&m.members.length!==old.members.length)FX.say(m.members.length>old.members.length?m.members.at(-1).name+' joined':'A player left')},
   start:begin2,s:onSnap,

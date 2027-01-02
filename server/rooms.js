@@ -4,7 +4,7 @@ import { World } from './world.js';
 import { MAX_PARTY } from '../shared/state.js';
 import { readInput } from '../shared/input.js';
 import { CIDS } from '../shared/heroes.js';
-import { buy, viewAccount } from '../shared/meta.js';
+import { buy, cleanPads, viewAccount } from '../shared/meta.js';
 
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', GRACE = 60e3, MAX_ROOMS = 50, SEND_EVERY = 2;
 
@@ -77,6 +77,7 @@ export class Rooms {
       case 'camp': if (p && room.world.run && (room.result || room.solo)) this.toCamp(room); return;
       case 'try': if (typeof m.w !== 'string') return false; if (p) room.world.tryWeapon(p.id, m.w); return;
       case 'buy': { if (typeof m.k !== 'string') return false; if (!p) { if (m.k === 'quest' || m.k === 'pet') { const a = this.store.kept(user.id), e = buy(a, m); if (e) return say(e); this.store.keep(user.id, a); ws.send(JSON.stringify({ t: 'acct', a: viewAccount(a) })) } return } const no = room.world.purchase(p.id, m); if (no) say(no); return }
+      case 'pads': { const l = cleanPads(m.p); if (!l) return false; const h = p && room.world.hero(p.id), a = h?.acct || this.store.kept(user.id); a.pads = l; this.store.keep(user.id, a); return } // touch buttons go with the account, to every device
       case 'buff': if (!Number.isInteger(m.i) || m.i < 0 || m.i > 2) return false; if (p) room.world.pickBuff(p.id, m.i); return;
       case 'pause': if (p && (room.solo || m.on !== true || room.world.run && !room.result)) this.pause(room, m.on === true, p); return; // one player's pause stops the run for the whole party, and anyone can carry on
       case 'ping': if (!Number.isSafeInteger(m.n)) return false; ws.send(JSON.stringify({ t: 'pong', n: m.n })); return;

@@ -136,7 +136,7 @@ const SHOPLEAST=['common','uncommon','rare','epic','mythic'];
 /* ---------- things you can use. kind decides the words here, the picture in the browser and the effect on the server ---------- */
 /* chests: 0 after every fight, 1 in chest rooms, 2 after elite rooms, 3 from bosses, 4 opens only when everyone stands on a plate */
 export const CHESTS=['Chest','Fine chest','Elite chest','Boss chest','Party chest'];
-export const THINGS={chest:{r:26,label:'Chest',verb:'Open'},plate:{r:0},forge:{r:32,label:'Workshop',verb:'Craft'},portal:{r:24,verb:'Go'},table:{r:22,label:'Teleporter',verb:'Start'},rack:{r:30,label:'Weapon rack',verb:'Browse'},talk:{r:24,label:'Trader',verb:'Talk'},hero:{r:24,verb:'Look'},board:{r:28,label:'Quest board',verb:'Read'},pets:{r:20,label:'Pets',verb:'Look'},stash:{r:28,label:'Weapon chest',verb:'Open'},can:{r:20,label:'Watering can',verb:'Take'},plant:{r:21,label:'Thirsty plant',verb:'Water'},seat:{r:19,label:'Chair',verb:'Sit'}};
+export const THINGS={chest:{r:26,label:'Chest',verb:'Open'},plate:{r:0},forge:{r:32,label:'Workshop',verb:'Craft'},portal:{r:24,verb:'Go'},table:{r:22,label:'Teleporter',verb:'Start'},rack:{r:30,label:'Weapon rack',verb:'Browse'},talk:{r:24,label:'New stock',verb:'Refresh'},hero:{r:24,verb:'Look'},board:{r:28,label:'Quest board',verb:'Read'},pets:{r:20,label:'Pets',verb:'Look'},stash:{r:28,label:'Weapon chest',verb:'Open'},can:{r:20,label:'Watering can',verb:'Take'},plant:{r:21,label:'Thirsty plant',verb:'Water'},seat:{r:19,label:'Chair',verb:'Sit'}};
 export const thing=o=>({...THINGS[o.kind],...o,...(o.kind==='portal'?{label:L.n===14?'The way out':'To '+stageName(L.n+1)}:o.kind==='hero'?{label:CHARS[o.who].n}:o.kind==='chest'?{label:CHESTS[o.who||0],r:o.who===4?0:26}:{})});
 export const addChest=(x,y,grade=0,from=null)=>addThing({kind:'chest',x,y:y+4,who:grade,from});
 export const humans=()=>W.heroes.filter(h=>!h.bot);
@@ -164,7 +164,9 @@ export function useThing(h,t){
   else if(t.kind==='portal')nextLevel();
   else if(t.kind==='table')showTo(h,'open','start');
   else if(t.kind==='rack')showTo(h,'open','rack');
-  else if(t.kind==='talk')tell(h,pick(['Buy here and take it on your run','I only take cash. Coins become cash after a run','New stock after every run']),2.6);
+  else if(t.kind==='talk'){ /* the trader swaps everything on the counter for something else */
+    if(!h.acct||h.acct.cash<RESTOCK){tell(h,'New stock costs '+RESTOCK+' cash',1.8);return}
+    h.acct.cash-=RESTOCK;W.items=W.items.filter(i=>i.bank==null);restock();stall();for(const i of W.items)if(i.bank!=null)puff(i.x,i.y-6,12,['#f0c750','#f4f4f0','#8fe0f8'],70);sfx('coin');sfx('clear');tell(h,'New stock!',1.6);W.changed?.(h)}
   else if(t.kind==='forge')showTo(h,'open','forge');
   else if(t.kind==='hero')showTo(h,'open','hero',t.who);
   else if(t.kind==='board')showTo(h,'open','board');
@@ -238,7 +240,9 @@ export function makeLobby(){
   L.lights=[[33*T,10*T,120],[CAMP,10.4*T,85],[44*T,14*T,110],[31*T,17*T,70],[10.5*T,9.5*T,105],[20.5*T,9.5*T,105],[15.8*T,17*T,95],[60.5*T,12.4*T,130],[55*T,11*T,70],[66*T,12*T,70],[60.5*T,18*T,70],[29.5*T,25.5*T,90],[47.5*T,25.5*T,90],[CAMP,27*T,100],[58*T,25.5*T,120],[63*T,27*T,110],[60*T,32*T,80],[25.5*T,15*T,40],[50.5*T,15*T,40],[CAMP,22*T,40],[50*T,29*T,40]];
   if(W.server){
     if(!W.trade.length)restock();
-    W.trade.forEach((q,i)=>{if(q)addItem({type:'weapon',id:q.id,price:q.price,cash:true,bank:i,x:[57,59.7,62.4,65][i]*T,y:16.2*T})});
+    stall();
     for(const x of[8,12.5,17])addDummy((x+3.3)*T,12.8*T,x===12.5)}
   L.start={x:CAMP,y:16.4*T};return L}
+export const RESTOCK=25; /* what fresh stock costs in camp */
+const stall=()=>W.trade.forEach((q,i)=>{if(q)addItem({type:'weapon',id:q.id,price:q.price,cash:true,bank:i,x:[57,59.7,62.4,65][i]*T,y:16.2*T})});
 function restock(){const used=[],more=W.heroes.some(h=>lvl(h.acct)>=TRADELVL)?4:0;W.trade=[0,1,2,3].map(i=>{const id=rollWeapon(3+i+more,.1*i,used);used.push(id);return{id,price:Math.round(RAR[WEAPONS[id].rar].price*rnd(1.1,1.5))}})}
