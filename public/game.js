@@ -132,7 +132,7 @@ cv.addEventListener('pointerdown',e=>{
   e.preventDefault();if(e.pointerType==='mouse'){if(ghost(e))return}else fingerAt=performance.now();wakeSound();cv.focus({preventScroll:true});G.touch=e.pointerType!=='mouse';const[x0,y0]=at(e),x=x0-SAFE.l,y=y0-SAFE.t;if(G.phase==='edit')return grabPad(e,x,y);if(G.phase!=='play'||!G.me)return;const u=ui();try{cv.setPointerCapture(e.pointerId)}catch{}
   if(G.touch){G.mouse.on=G.mouse.down=false;const b=buffUnder(x,y,8);if(b){G.buffTip=b.b;G.tipBy=e.pointerId;buffTip(b.b,e.clientX,e.clientY);return}}
   if(x>SAFE.w-26&&y<22)return pause();
-  const z=u.z.slots||1;if(x>u.slots[0]-2&&x<u.slots[0]+51*z+2&&y>u.slots[1]-3&&y<u.slots[1]+19*z+1)return tap(B.swap);
+  const z=u.z.slots||1;if(x>u.slots[0]-2-(G.me.can?26*z:0)&&x<u.slots[0]+51*z+2&&y>u.slots[1]-3&&y<u.slots[1]+19*z+1)return tap(B.swap);
   if(near2(x,y,u.skill,(G.touch?rad(u,'skill'):u.q)+3))return tap(B.ab);
   if(near2(x,y,u.act,(G.touch?rad(u,'act'):u.q)+4)&&nearItem(G.me))return tap(B.grab);
   if(!G.touch){G.mouse={x:x0,y:y0,on:true,down:e.button===0};if(e.button===2)tap(B.swap);return}

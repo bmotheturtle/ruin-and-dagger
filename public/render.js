@@ -110,11 +110,11 @@ function statusFx(m,x,y){const R=m.rad;
   if(m.poison>0)r(x-3+Math.sin(W.time*7)*4,y-m.mid*2-(W.time*14%8),2,2,'#7ddc4a');
   if(m.stun>0&&m.kind!=='dummy'){for(let i=0;i<3;i++){const a=W.time*5+i*2.1;r(x+Math.cos(a)*8,y-m.mid*2-6+Math.sin(a)*2,2,2,'#fff6c8')}}
   if(m.slow>0){r(x-R,y-2,3,2,'#a8e0ff');r(x+R-4,y-3,3,2,'#a8e0ff')}}
-/* a tall beam of light over anything that takes you somewhere, with an arrow pointing down into it */
+/* a tall beam of light over anything that takes you somewhere */
 function beacon(x,y,a,b,H=92){
   const t=W.time,k=.75+.25*Math.sin(t*3);for(const[w,o]of[[15,.1],[9,.14],[4,.26]])for(let i=0;i<8;i++){c.globalAlpha=o*k*(1-i/8);r(x-w,y-(i+1)*H/8,w*2,H/8,i%2?a:b)}c.globalAlpha=1;
   for(let i=0;i<9;i++){const q=(t*.55+i/9)%1,A=i*2.4;c.globalAlpha=(1-q)*.9;r(x+Math.cos(A)*(5+i%3*5),y-q*H*.8,1,3,i%2?b:'#ffffff')}c.globalAlpha=1;
-  const Y=y-36+Math.round(Math.sin(t*4)*3);[[9,'#1a1622',-2,2],[7,b,0,0]].forEach(([w,f,o])=>{r(x-3+(f===b?1:0),Y-9+(f===b?1:0),f===b?5:7,f===b?8:10,f);for(let i=0;i<w;i++){const q=w-i;r(x-q+.5,Y+i,q*2-1+.5,1,f)}})}
+}
 function drawPortal(x,y,s){const col=L.theme.fire,t=W.time;c.globalAlpha=.22+.08*Math.sin(t*4);disc(x,y,30*s,col[1]);c.globalAlpha=1;
   for(let j=-13;j<=13;j++){const h=Math.floor(Math.sqrt(1-(j/13.5)**2)*24);r(x-h-1,y+j,h*2+2,1,INK);if(Math.abs(j)<13)r(x-h,y+j,h*2,1,j<0?'#2b2440':'#1a1730')}
   for(let i=4;i>0;i--)ringPx(x,y,5.6*i*s,i%2?col[0]:col[1],3+i,Math.floor(t*(i%2?22:-16)),.55);ringPx(x,y,24,col[1],0,0,.55);disc(x,y,3,P.w);beacon(x,y,col[0],col[1])}
@@ -182,8 +182,8 @@ function drawBigChest(t){
   shade(x,y+1,42,5);if(!t.off){c.globalAlpha=.16+.08*Math.sin(W.time*4);disc(x,y-14,30,'#4fd8c0');c.globalAlpha=1}pic(BIGCHEST[t.off?1:0],x-22,y-39);
   if(!t.off){text(on+' of '+need,x,y-52,on?'#7cff9a':'#8fe0f8');if(Math.floor(W.time*2)%3===0){const k=Math.floor(W.time*8)%6;r(x-14+k*6,y-32,1,3,'#fff');r(x-15+k*6,y-31,3,1,'#fff')}}}
 function drawThing(t){
-  if(t.kind==='portal'){drawPortal(t.x,t.y,1);if(!(G.me&&Math.hypot(G.me.x-t.x,G.me.y-t.y)<24))text(t.label,t.x,t.y-58,'#ffffff')}
-  else if(t.kind==='table'){beacon(t.x,t.y,'#4aa8d0','#a8ecff',84);if(!(G.me&&Math.hypot(G.me.x-t.x,G.me.y-t.y)<24)&&G.phase!=='menu')text('Start a run',t.x,t.y-58,'#d5f6ff')}
+  if(t.kind==='portal'){drawPortal(t.x,t.y,1);if(!(G.me&&Math.hypot(G.me.x-t.x,G.me.y-t.y)<24))text(t.label,t.x,t.y-44,'#ffffff')}
+  else if(t.kind==='table'){beacon(t.x,t.y,'#4aa8d0','#a8ecff',84);if(!(G.me&&Math.hypot(G.me.x-t.x,G.me.y-t.y)<24)&&G.phase!=='menu')text('Start a run',t.x,t.y-44,'#d5f6ff')}
   else if(t.kind==='chest'&&t.who===4)drawBigChest(t);
   else if(t.kind==='can')drawCanSpot(t);
   else if(t.kind==='chest'){shade(t.x,t.y+1,18);const A=CHESTART[t.who||0];if(t.who>1&&!t.off){c.globalAlpha=.15+.07*Math.sin(W.time*4);disc(t.x,t.y-7,17,['','','#cf8aff','#ff9a4a','#4fd8c0'][t.who]);c.globalAlpha=1}pic(A[t.off?1:0],t.x-9,t.y-14);if(t.who===3&&!t.off){r(t.x-3,t.y-15,6,5,INK);r(t.x-2,t.y-14,4,3,'#fff8e2');r(t.x-1,t.y-13,1,1,INK);r(t.x+1,t.y-13,1,1,INK)}if(!t.off&&Math.floor(W.time*2+t.x)%4===0){const k=Math.floor(W.time*8)%4;r(t.x-6+k*4,t.y-15,1,3,'#fff');r(t.x-7+k*4,t.y-14,3,1,'#fff')}}
@@ -326,7 +326,7 @@ function hud(it){
   if(dun){const n=stageName(L.n);text(n,SAFE.w-4,17,'#efe4d2',2);if(G.bad)pic(SKULL,SAFE.w-6-textW(n)-10,16);miniMap()}
   /* weapon slots, with the energy cost in the corner */
   c.save();c.translate(u.slots[0],u.slots[1]);const sz=u.z.slots||1;c.scale(sz,sz);const sx=0,sy=0;
-  for(let i=0;i<2;i++){const x=sx+i*26,on=i===h.cur,w=WEAPONS[h.slots[i]];c.globalAlpha=on?1:.7;r(x,sy,25,19,INK);r(x+1,sy+1,23,17,on?'#f0c750':'#4a3d57');r(x+2,sy+2,21,15,'#2a2233');
+  for(let i=0;i<h.slots.length;i++){const x=sx+(i>1?-1:i)*26,on=i===h.cur,w=WEAPONS[h.slots[i]];c.globalAlpha=on?1:.7;r(x,sy,25,19,INK);r(x+1,sy+1,23,17,on?'#f0c750':'#4a3d57');r(x+2,sy+2,21,15,'#2a2233');
     if(w){r(x+2,sy+16,21,1,RAR[w.rar].c);const s=icon(w.id),k=Math.min(1,20/s.width,13/s.height);c.drawImage(s,snap(x+12.5-s.width*k/2),snap(sy+9-s.height*k/2),s.width*k,s.height*k);if(on&&w.e&&!free)text(Math.round(costOf(h,w)),x+22,sy+9,h.en<costOf(h,w)?'#ff7a86':'#a8e0ff',2)}c.globalAlpha=1}c.restore();
   /* ability button */
   {const[x,y]=u.skill,R=G.touch?rad(u,'skill'):u.q,busy=h.rush>0||h.dash>0,full=busy?0:1-clamp(h.acd/abWait(h),0,1),ok=full>=1,ring=(q,f,lo=-q)=>{for(let j=Math.max(-q,lo);j<=q;j++){const k=Math.floor(Math.sqrt(q*q+q*.9-j*j));r(x-k,y+j,k*2+1,1,f)}};

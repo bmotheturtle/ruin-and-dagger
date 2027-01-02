@@ -345,9 +345,9 @@ test('the party chest has its own room, a plate for each player, and none of the
   for (let i = 0; i < 20; i++) { const w = run(world('rogue'), 2); assert.ok(!w.L.rooms.some(q => q.type === 'party')) }
 });
 test('the watering can waters plants from a distance and gives your own weapon back', () => {
-  const w = world('rogue'); use(w); const h = w.heroes[0], t = w.L.things.find(t => t.kind === 'can'), had = h.slots[0]; h.x = t.x; h.y = t.y + 8; useThing(h, t); assert.equal(h.slots[0], 'watercan');
+  const w = world('rogue'); use(w); const h = w.heroes[0], t = w.L.things.find(t => t.kind === 'can'), had = h.slots[0]; h.x = t.x; h.y = t.y + 8; useThing(h, t); assert.deepEqual(h.slots, [had, null, 'watercan']); assert.equal(h.cur, 2); w.push(1, inp(1, 0, 0, 0, B.swap)); w.step(); assert.equal(h.cur, 0, 'your own weapon is still there'); w.push(1, inp(2, 0, 0, 0, 0)); w.step(); w.push(1, inp(3, 0, 0, 0, B.swap)); w.step(); assert.equal(h.cur, 2);
   const p = w.L.things.find(t => t.kind === 'plant' && !blocked(t.x - 50, t.y + 4, 5, 3)) || w.L.things.find(t => t.kind === 'plant'); for (const q of w.L.things) if (q.kind === 'plant') q.off = true; p.off = false; h.x = p.x - 40; h.y = p.y + 6;
-  let s = 0; assert.ok(until(w, () => { w.push(1, inp(++s, 0, 0, Math.atan2(p.y - 6 - (h.y - 7), p.x - h.x), B.fire || 1)); return p.off }, 6), 'watered'); useThing(h, t); assert.equal(h.slots[0], had);
+  let s = 3; assert.ok(until(w, () => { w.push(1, inp(++s, 0, 0, Math.atan2(p.y - 6 - (h.y - 7), p.x - h.x), B.fire || 1)); return p.off }, 6), 'watered'); useThing(h, t); assert.deepEqual(h.slots, [had, null]); assert.equal(h.cur, 0);
 });
 test('open parties: seen and joined by anyone, and a pause stops the run for everyone', async () => {
   const a = play(jar(await post('register', { name: 'Openly', password: 'password1' }, { ip: '10.9.0.1' }))), b = play(jar(await post('register', { name: 'Seeker', password: 'password1' }, { ip: '10.9.0.2' }))); await a.until(m => m.t === 'hello'); await b.until(m => m.t === 'hello');

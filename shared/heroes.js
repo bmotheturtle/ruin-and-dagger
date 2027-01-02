@@ -105,7 +105,7 @@ function interact(h){
   if(it.kind){useThing(h,it);return}
   if(it.type!=='weapon'&&!needs(h,it.type)){tell(h,it.type==='hpot'?'You are at full health':'Your energy is full',1.2);return}
   if(it.bank!=null){ /* camp: paid with cash, kept for the next run */
-    if(!h.acct||h.acct.cash<it.price){tell(h,'Not enough cash',1.2);return}h.acct.cash-=it.price;h.acct.carry=it.id;sfx('coin');W.trade[it.bank]=null;tell(h,'Yours for the next run',1.6);if(h.can)h.kept[1]=null;else h.slots[1]=null;W.changed?.(h)
+    if(!h.acct||h.acct.cash<it.price){tell(h,'Not enough cash',1.2);return}h.acct.cash-=it.price;h.acct.carry=it.id;sfx('coin');W.trade[it.bank]=null;tell(h,'Yours for the next run',1.6);h.slots[1]=null;if(h.cur===1)h.cur=0;W.changed?.(h)
   }else if(it.price){const cost=priceFor(h,it.price);if(h.gold<cost){tell(h,'Not enough coins',1.2);return}h.gold-=cost;sfx('coin')}
   if(it.fresh&&it.type==='weapon'&&h.haul){note(h,'finds');h.haul.found[it.id]=(h.haul.found[it.id]||0)+1;count(h,'find')} /* counts towards being able to craft it */
   W.items.splice(W.items.indexOf(it),1);
@@ -125,7 +125,7 @@ export function updateHero(h,dt,inp){
   if(h.state==='ok'){
     if(h.acd>0&&(h.acd-=dt)<=0)h.ready=.25;
     h.cd-=dt*h.rate;h.mv=[inp.x,inp.y];const mag=Math.hypot(inp.x,inp.y);h.moving=mag>.1;h.aimD=inp.d;
-    if(inp.swap){h.chg=0;if(h.slots[1-h.cur]){h.sw=-1;h.cur=1-h.cur;h.cd=Math.max(h.cd*.5,.12);h.side=1;const w=WEAPONS[h.slots[h.cur]];feel('num',h.x,h.y-32,w.n,RAR[w.rar].c);feel('sfx','click',1,h.x,h.y)}else feel('say','Your second slot is empty',1.2)}
+    if(inp.swap){h.chg=0;let to=h.cur;do to=(to+1)%h.slots.length;while(!h.slots[to]);if(to!==h.cur){h.sw=-1;h.cur=to;h.cd=Math.max(h.cd*.5,.12);h.side=1;const w=WEAPONS[h.slots[h.cur]];feel('num',h.x,h.y-32,w.n,RAR[w.rar].c);feel('sfx','click',1,h.x,h.y)}else feel('say','Your second slot is empty',1.2)}
     if(inp.grab&&W.server){free(()=>interact(h));if(h.sit){W.actor=0;return}}
     const sp=h.C.spd*(h.buff>0?1.3:1)*(h.slow>0?.55:1)*(has(h,'swift')?1.12:1)*(h.veil>0&&h.lv>4?1.25:1)*(h.chg>0?.75:1);if(h.slow>0)h.slow-=dt;
     const g=1-Math.exp(-20*dt);h.vx+=(inp.x*sp-h.vx)*g;h.vy+=(inp.y*sp-h.vy)*g;

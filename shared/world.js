@@ -169,14 +169,14 @@ export function useThing(h,t){
   else if(t.kind==='hero')showTo(h,'open','hero',t.who);
   else if(t.kind==='board')showTo(h,'open','board');
   else if(t.kind==='pets')showTo(h,'open','profile','pets');
-  else if(t.kind==='can'){if(h.can)putCan(h);else{h.can=1;h.kept=h.slots;h.slots=['watercan',null];h.cur=0;h.sw=-1;h.chg=0;tell(h,'Follow the arrows to dry plants',2.4)}sfx('pick')}
+  else if(t.kind==='can'){if(h.can)putCan(h);else{h.can=1;h.slots=[...h.slots,'watercan'];h.was=h.cur;h.cur=2;h.sw=-1;h.chg=0;tell(h,'Follow the arrows to dry plants',2.4)}sfx('pick')}
   else if(t.kind==='plant')water(h,t);
   else if(t.kind==='stash')freeWeapon(h,t);
   else if(t.kind==='seat'){if(W.heroes.some(q=>q!==h&&q.sit&&Math.hypot(q.x-t.x,q.y-t.y)<7)){tell(h,'Somebody is sitting there',1.4);return}
     Object.assign(h,{sit:t.who,x:t.x,y:t.y,vx:0,vy:0,kx:0,ky:0,sw:-1,chg:0,dash:0,rush:0,flip:t.who===2,aim:t.who===2?Math.PI:0});sfx('pick')}}
 /* in camp, the can takes the place of your weapons until you put it back */
-export function putCan(h){if(!h.can)return;h.can=0;h.slots=h.kept||h.slots;h.cur=0;h.sw=-1;h.chg=0}
-const bag=h=>h.can&&h.kept||h.slots;
+/* the can is carried besides your two weapons and never replaces one */
+export function putCan(h){if(!h.can)return;h.can=0;h.slots=h.slots.slice(0,2);if(h.cur>1)h.cur=h.slots[h.was]?h.was:0;h.sw=-1;h.chg=0}
 /* server, in camp: water from the can also counts when it is shot at a plant */
 export function stepSplash(){for(const s of W.shots)if(s.wid==='watercan'&&s.own?.acct&&s.own.can)for(const t of L.things)if(t.kind==='plant'&&!t.off&&Math.abs(s.x-t.x)<11&&s.y>t.y-26&&s.y<t.y+4)water(s.own,t)}
 function water(h,t){
@@ -187,7 +187,7 @@ function freeWeapon(h,t){
   const a=h.acct;if(!a)return;if(lvl(a)<CHESTLVL){tell(h,'Opens at level '+CHESTLVL,1.8);return}
   if(a.freebie){tell(h,'Empty. It fills up again after a run',2);return}if(a.carry){tell(h,'You already have a weapon to bring',2);return}
   a.freebie=true;const best=lvl(a)>=CHESTLVL2;a.carry=rollWeapon(0,best?.3:0,[],best&&roll()<.4?'rare':roll()<.5?'uncommon':'common');if(!best&&RAR[WEAPONS[a.carry].rar].price>RAR.uncommon.price)a.carry='gladius';
-  puff(t.x,t.y-12,26,['#f0c750','#f4f4f0'],100);sfx('clear');bag(h)[1]=a.carry;tell(h,WEAPONS[a.carry].n+' for your next run',2.4);W.changed?.(h)}
+  puff(t.x,t.y-12,26,['#f0c750','#f4f4f0'],100);sfx('clear');h.slots[1]=a.carry;tell(h,WEAPONS[a.carry].n+' for your next run',2.4);W.changed?.(h)}
 /* server, in camp: which plants are dry right now. The garden shown is the first player's */
 export function stepGarden(){const a=humans()[0]?.acct;for(const t of L.things)if(t.kind==='plant')t.off=!thirsty(a,t.who)}
 /* server, in camp: standing on the teleporter for a moment asks where to go. Step off and on again to be asked again */
@@ -196,7 +196,7 @@ export function stepPad(dt){const t=L.things.find(q=>q.kind==='table');if(t)for(
 export const kitOf=(a,who)=>({lv:a?.ups[who]||0,abi:a?.ab[who]||0,skin:a?.skin[who]||0});
 /* in camp: become the character the account says, with everything bought for them */
 export function dress(h){
-  const who=h.acct.who,changed=h.who!==who||h.skin!==(h.acct.skin[who]||0),o=newHero(who,h.id,false,kitOf(h.acct,who));for(const k of['x','y','aim','flip','god','sit','can'])o[k]=h[k];o.slots[1]=h.acct.carry||null;if(h.can){h.kept=o.slots;o.slots=['watercan',null]}Object.assign(h,o);
+  const who=h.acct.who,changed=h.who!==who||h.skin!==(h.acct.skin[who]||0),o=newHero(who,h.id,false,kitOf(h.acct,who));for(const k of['x','y','aim','flip','god','sit','can'])o[k]=h[k];o.slots[1]=h.acct.carry||null;if(h.can){o.slots.push('watercan');o.cur=h.cur;if(!o.slots[o.cur])o.cur=2}Object.assign(h,o);
   if(changed){W.src=h;puff(h.x,h.y-10,26,['#f0c750','#f4f4f0','#8fe0f8'],90);sfx('clear')}}
 
 /* ---------- lobby ---------- */
