@@ -287,9 +287,14 @@ function drawWorld(){
 /* small arrows round your hero. In camp with the watering can: towards thirsty plants. In a level: to a way out that is off the screen */
 function arrowTo(x,y,tx,ty,R,a,b){const A=Math.atan2(ty-y,tx-x),q=R+Math.round(Math.sin(W.time*6)*2),X=x+Math.cos(A)*q,Y=y+Math.sin(A)*q,cs=Math.cos(A),sn=Math.sin(A);
   for(const[g,f]of[[1,INK],[0,a]])for(let i=-g;i<=7+g;i+=.5){const w=(7-i)*.62+g;for(let j=-w;j<=w;j+=.5)r(X+cs*i-sn*j,Y+sn*i+cs*j,1,1,f)}r(X+cs*2,Y+sn*2,2,2,b)}
+function bigArrow(x,y,tx,ty,first){const A=Math.atan2(ty-y,tx-x),b=W.time*6,q=(first?30:27)+Math.round(Math.sin(b)*3),cs=Math.cos(A),sn=Math.sin(A),n=first?13:9,hw=first?9:6.5,tail=first?9:6,tw=first?3.2:2.4,hot=first&&Math.sin(b)>.2;
+  const cells=(g,f)=>{const R=n+tail+4;for(let j=-R;j<=R;j++)for(let i=-R;i<=R;i++){const u=i*cs+j*sn,v=Math.abs(-i*sn+j*cs);if(u>=-tail-g&&u<=g&&v<=tw+g||u>=-g&&u<=n+g*1.4&&v<=(n-u)/n*hw+g)r(Math.round(x+cs*(q+tail))+i,Math.round(y+sn*(q+tail))+j,1,1,f)}};
+  cells(2.1,INK);cells(1.1,'#ffffff');cells(0,hot?'#9adcff':'#3fa8ff')}
 function pointers(){
   const h=G.me;if(!h||G.phase==='menu'||h.state!=='ok')return;const x=Math.round(h.x),y=Math.round(h.y)-8;
-  if(h.can){const l=L.things.filter(t=>t.kind==='plant'&&!t.off).map(t=>[Math.hypot(t.x-h.x,t.y-h.y),t]).sort((a,b)=>a[0]-b[0]).slice(0,3);for(const[d,t]of l)if(d>34)arrowTo(x,y,t.x,t.y-10,26,'#5cb8f0','#e6f6fd')}
+  if(h.can){ /* a big arrow for the three nearest, the nearest one biggest, and one bouncing over every dry plant */
+    for(const t of L.things)if(t.kind==='plant'&&!t.off){const X=Math.round(t.x),Y=Math.round(t.y)-52+Math.round(Math.abs(Math.sin(W.time*5))*-6);for(const[g,f]of[[2,INK],[1,'#ffffff'],[0,'#3fa8ff']]){r(X-3-g,Y-9-g,7+g*2,9+g,f);for(let i=-g;i<8+g;i++){const q=Math.max(0,7-i)+g;r(X-q,Y+i,q*2+1,1,f)}}}
+    const l=L.things.filter(t=>t.kind==='plant'&&!t.off).map(t=>[Math.hypot(t.x-h.x,t.y-h.y),t]).sort((a,b)=>a[0]-b[0]),used=[];for(const[d,t]of l){const a=Math.atan2(t.y-10-y,t.x-x);if(used.length>2||used.some(q=>Math.cos(q-a)>.7))continue;used.push(a);if(d>34)bigArrow(x,y,t.x,t.y-10,t===l[0][1])}}
   const p=L.things.find(t=>t.kind==='portal');if(p&&!L.fight&&L.rooms.some(q=>q.seen&&p.x>q.x0*T&&p.x<(q.x1+1)*T&&p.y>q.y0*T&&p.y<(q.y1+1)*T)&&(Math.abs(p.x-cam.x)>VW/2-6||Math.abs(p.y-cam.y)>VH/2-6))arrowTo(x,y,p.x,p.y,30,L.theme.fire[1],'#ffffff')}
 /* ---------- screen layout: sizes are in art pixels, kept inside the edges on every phone ---------- */
 /* where the touch buttons go. SET.lay holds places the player chose, for wide and tall screens apart: [x, y, size], x and y as parts of the screen */
