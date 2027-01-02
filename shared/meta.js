@@ -24,8 +24,9 @@ export const SKINS = {
 
 /* ---------- crafting: find a weapon often enough in runs, then build one for the next run ---------- */
 export const PARTS = { iron: 'Iron scrap', bone: 'Old bone', gear: 'Brass gear', crystal: 'Crystal shard', core: 'Ancient core' };
-/* how often a weapon must be found before it can be crafted: the harder it is to come across, the fewer. Unique ones come from bosses only */
-export const NEED = { common: 10, uncommon: 9, rare: 7, epic: 5, mythic: 3, legendary: 2, unique: 3 };
+/* how often a weapon must be found before it can be crafted: the rarer, the more */
+export const NEED = { common: 3, uncommon: 4, rare: 5, epic: 6, mythic: 7, legendary: 8, unique: 9 };
+const NEED2 = { common: 10, uncommon: 9, rare: 7, epic: 5, mythic: 3, legendary: 2, unique: 3 }; // version 2 accounts
 const NEED1 = { common: 6, uncommon: 6, rare: 6, epic: 5, mythic: 5, legendary: 5, unique: 4 }; // version 1 accounts: what was learned then is kept
 const OLDNEED = { common: 2, uncommon: 2, rare: 3, epic: 3, mythic: 4, legendary: 4, unique: 3 }; // what it used to be: recipes learned back then are kept
 export const knows = (a, id) => a.know.includes(id) || (a.found[id] || 0) >= NEED[WEAPONS[id].rar];
@@ -38,7 +39,7 @@ export function craftCost(id) {
 }
 
 /* ---------- accounts ---------- */
-export const newAccount = () => ({ cash: 0, who: 'rogue', chars: ['rogue'], ups: {}, ab2: [], ab: {}, skins: {}, skin: {}, found: {}, parts: { iron: 0, bone: 0, gear: 0, crystal: 0, core: 0 }, carry: null, run: null, know: [], xp: 0, wins: 0, pet: null, look: {}, garden: {}, quests: null, freebie: false, v: 2 });
+export const newAccount = () => ({ cash: 0, who: 'rogue', chars: ['rogue'], ups: {}, ab2: [], ab: {}, skins: {}, skin: {}, found: {}, parts: { iron: 0, bone: 0, gear: 0, crystal: 0, core: 0 }, carry: null, run: null, know: [], xp: 0, wins: 0, pet: null, look: {}, garden: {}, quests: null, freebie: false, v: 3 });
 /* saved data from any older version becomes a complete account */
 export function readAccount(json, old = {}, stats = null) {
   const a = newAccount(); let o = null; try { o = json ? JSON.parse(json) : null } catch { /* unreadable: start from what else is known */ }
@@ -50,7 +51,7 @@ export function readAccount(json, old = {}, stats = null) {
     a.xp = Math.round((stats?.kills || 0) * XP.kill + (stats?.runs || 0) * 30 + a.wins * XP.win + (a.chars.length - 1) * XP.char + a.ab2.length * XP.ability + Object.values(a.ups).reduce((s, n) => s + XP.up.slice(0, n).reduce((q, v) => q + v, 0), 0));
     if (a.know.length) a.xp = Math.max(a.xp, xpAt(5)); // nobody loses the workshop they were already using
   }
-  if (o && (o.v || 1) < 2) { for (const id in a.found) if (WEAPONS[id] && a.found[id] >= NEED1[WEAPONS[id].rar] && !a.know.includes(id)) a.know.push(id); a.v = 2 }
+  if (o && (o.v || 1) < 3) { const q = (o.v || 1) < 2 ? NEED1 : NEED2; for (const id in a.found) if (WEAPONS[id] && a.found[id] >= q[WEAPONS[id].rar] && !a.know.includes(id)) a.know.push(id); a.v = 3 }
   if (a.pet && !Object.hasOwn(PETS, String(a.pet))) a.pet = null;
   const look = {}; for (const k in PETS) { const i = a.look?.[k]; if (Number.isInteger(i) && PETS[k].looks[i]?.[1] <= lvl(a)) look[k] = i } a.look = look;
   return a;
@@ -94,7 +95,7 @@ export const BUFFLEVELS = [0, 2, 3, 5, 7, 8, 10]; // seven in all, on the way to
 export const BUFFS = {
   vital: ['Big heart', '+2 health'], armor: ['Thick shield', '+1 shield'], cells: ['Deep pockets', '+60 energy'],
   plate: ['Last plate', 'A hit can never go through your shield into your health'], regen: ['Quick mend', 'Your shield comes back twice as fast'],
-  haste: ['Fast hands', 'Attack 15% faster'], swift: ['Light feet', 'Walk 12% faster'], focus: ['Sharp eye', 'Shots go straighter and 15% of hits do double damage'],
+  haste: ['Fast hands', 'Attack 15% faster'], swift: ['Light feet', 'Walk 12% faster'], focus: ['Sharp eye', 'Shots go straighter and 15% more of your hits are critical'],
   pierce: ['Needle tips', 'Shots go through one more enemy'], bounce: ['Rubber shots', 'Shots bounce off walls once'], pellets: ['Extra pellets', 'Weapons that fire 3 or more shots fire 2 more'],
   wide: ['Bigger bang', 'Beams are wider and explosions larger'], draw: ['Strong arm', 'Weapons charge 45% faster'], long: ['Long reach', 'Melee weapons reach 25% further'],
   reflect: ['Mirror edge', 'Melee swings send enemy shots back'], burnup: ['Hot coals', 'Fire and poison hurt enemies twice as much'], steady: ['Firm boots', 'Touching enemies, goo and fire on the ground can\'t hurt you'],
@@ -106,7 +107,7 @@ export const BUFFS = {
   tail: ['Tailwind', 'Using your ability makes you walk and attack faster for 2 seconds'], thrift: ['Light trigger', 'Weapons use 30% less energy'], skin: ['Thick skin', 'You stay safe for longer after being hit'],
   chance: ['One more chance', 'Once per level, a hit that would knock you out leaves you with 1 health'], medic: ['Field medic', 'Heal 2 more health at the start of every level'], lucky: ['Lucky charm', 'Chests hold weapons more often, and better ones'],
   orbit: ['Guardian lights', 'Two small lights circle you and hurt enemies'], echo: ['Echo', 'Every 5th attack strikes twice'],
-  rich: ['Coin nose', '25% more coins, and they fly to you from further away'], bargain: ['Smooth talker', 'Shops are 30% cheaper'], potion: ['Strong brew', 'Potions work twice as well and drop more often'],
+  rich: ['Coin nose', '25% more coins for the whole party, and they fly to you from further away'], bargain: ['Smooth talker', 'Shops are 30% cheaper'], potion: ['Strong brew', 'Potions work twice as well and drop more often'],
 };
 export const BIDS = Object.keys(BUFFS);
 export const has = (h, b) => !!h && !!h.bf && h.bf.includes(b);

@@ -10,12 +10,12 @@ import { World } from '../server/world.js';
 import { B, packInput, readInput } from '../shared/input.js';
 import { DT, TAU, TICK, dist, newState, use } from '../shared/state.js';
 import { CHARS, CIDS, flowTo, hurt, newHero, updateHero } from '../shared/heroes.js';
-import { WEAPONS, WIDS, rollWeapon } from '../shared/weapons.js';
+import { RAR, WEAPONS, WIDS, critOf, rollWeapon } from '../shared/weapons.js';
 import { BUFFLEVELS, BUFFS, NEED, buy, cashFor, giveBuff, newAccount, readAccount } from '../shared/meta.js';
 import { PETPIC } from '../public/petart.js';
 import { CRAFTLVL, PETS, QUEST, UNLOCKS, claimQuest, freshQuests, levelOf, lvl, openQuests, questsFor, tally, xpAt } from '../shared/profile.js';
 import { addMob, hitMob } from '../shared/mobs.js';
-import { addChest, makeLevel, makeLobby, useThing } from '../shared/world.js';
+import { addChest, blocked, makeLevel, makeLobby, useThing } from '../shared/world.js';
 import { enter, nextLevel, stepThings } from '../shared/step.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'ruin-')), port = 20000 + Math.floor(Math.random() * 20000), base = `http://127.0.0.1:${port}`;
@@ -322,6 +322,50 @@ test('the teleporter asks once each time you stand on it', () => {
   const w = new World(), h = w.add(1, 'P', newAccount()); use(w); const t = w.L.things.find(t => t.kind === 'table'), asked = () => w.ev.filter(e => e.e[0] === 'open' && e.e[1] === 'start').length; w.next = () => ({ s: h.seq + 1, x: 0, y: 0, aim: 0, d: 0 });
   h.x = t.x; h.y = t.y; for (let i = 0; i < 90; i++) w.step(); assert.equal(asked(), 1); h.x += 60; w.step(); h.x = t.x; for (let i = 0; i < 5; i++) w.step(); h.x += 60; for (let i = 0; i < 30; i++) w.step(); assert.equal(asked(), 1, 'just crossing it is fine');
 });
-test('crafting: rarer weapons need fewer finds, and recipes learned before the change are kept', () => {
-  assert.deepEqual(['common', 'uncommon', 'rare', 'epic', 'mythic', 'legendary'].map(r => NEED[r]), [10, 9, 7, 5, 3, 2]); const { v, ...o } = { ...newAccount(), xp: xpAt(6), found: { axe: 6, sword: 5 } }, a = readAccount(JSON.stringify(o)); assert.deepEqual(a.know, ['axe']); assert.deepEqual(readAccount(JSON.stringify({ ...o, v })).know, []);
+test('crafting: rarer weapons need more finds, and recipes learned before the change are kept', () => {
+  assert.deepEqual(Object.values(NEED), [3, 4, 5, 6, 7, 8, 9]); const gold = Object.keys(WEAPONS).find(i => WEAPONS[i].rar === 'legendary'), { v, ...o } = { ...newAccount(), xp: xpAt(6), found: { [gold]: 2, axe: 2 } };
+  assert.deepEqual(readAccount(JSON.stringify({ ...o, v: 2 })).know, [gold]); assert.deepEqual(readAccount(JSON.stringify({ ...o, v })).know, []); assert.deepEqual(readAccount(JSON.stringify({ ...o, found: { axe: 6 } })).know, ['axe']);
+});
+test('critical hits: bows have more the further they are pulled, most of all at full pull', () => {
+  const h = pw => ({ bf: [], pw }), plain = critOf(h(0), WEAPONS.pistol), bow = [0, .5, .99, 1].map(p => critOf(h(p), WEAPONS.longbow));
+  assert.ok(bow[0][0] >= plain[0] && bow[1][0] > bow[0][0] && bow[3][0] > bow[2][0] * 1.3, JSON.stringify(bow)); assert.ok(bow[3][1] > plain[1]);
+});
+test('an ability is ready again on the next level', () => { const w = run(world('wizard'), 1); use(w); w.heroes[0].acd = 9; enter(3); assert.equal(w.heroes[0].acd, 0) });
+test('shop weapons get rarer the deeper you go', () => {
+  const avg = n => { let s = 0, c = 0; for (let i = 0; i < 150; i++) { const w = run(world('rogue'), n); use(w); for (const t of w.items) if (t.price && WEAPONS[t.id]) { s += RAR[WEAPONS[t.id].rar].price; c++ } } assert.ok(c > 20, 'goods ' + c); return s / c };
+  const [a, b, c] = [1, 6, 12].map(avg); assert.ok(a < b && b < c, [a, b, c].map(Math.round).join(' '));
+});
+test('the party chest has its own room, a plate for each player, and none of them in the chest or water', () => {
+  let found = 0, levels = 0; for (let i = 0; i < 160; i++) {
+    const n = 1 + i % 3, w = run(world('rogue', 'wizard'), n); use(w); levels++; const rooms = w.L.rooms.filter(q => q.type === 'party'); assert.ok(rooms.length < 2); if (!rooms.length) continue; found++;
+    const c = w.L.things.find(t => t.kind === 'chest' && t.who === 4), p = w.L.things.filter(t => t.kind === 'plate'); assert.equal(p.length, 2);
+    for (const q of p) { assert.ok(Math.hypot(q.x - c.x, q.y - c.y) > 36); assert.ok(!blocked(q.x, q.y, 5, 3)) }
+    w.heroes[0].x = p[0].x; w.heroes[0].y = p[0].y; w.heroes[1].x = c.x; w.heroes[1].y = c.y + 30; w.step(); assert.ok(!c.off, 'one is not enough'); w.heroes[1].x = p[1].x; w.heroes[1].y = p[1].y; w.step(); w.step(); assert.ok(c.off);
+  } assert.ok(found > levels * .12 && found < levels * .5, found + ' of ' + levels);
+  for (let i = 0; i < 20; i++) { const w = run(world('rogue'), 2); assert.ok(!w.L.rooms.some(q => q.type === 'party')) }
+});
+test('the watering can waters plants from a distance and gives your own weapon back', () => {
+  const w = world('rogue'); use(w); const h = w.heroes[0], t = w.L.things.find(t => t.kind === 'can'), had = h.slots[0]; h.x = t.x; h.y = t.y + 8; useThing(h, t); assert.equal(h.slots[0], 'watercan');
+  const p = w.L.things.find(t => t.kind === 'plant' && !blocked(t.x - 50, t.y + 4, 5, 3)) || w.L.things.find(t => t.kind === 'plant'); for (const q of w.L.things) if (q.kind === 'plant') q.off = true; p.off = false; h.x = p.x - 40; h.y = p.y + 6;
+  let s = 0; assert.ok(until(w, () => { w.push(1, inp(++s, 0, 0, Math.atan2(p.y - 6 - (h.y - 7), p.x - h.x), B.fire || 1)); return p.off }, 6), 'watered'); useThing(h, t); assert.equal(h.slots[0], had);
+});
+test('open parties: seen and joined by anyone, and a pause stops the run for everyone', async () => {
+  const a = play(jar(await post('register', { name: 'Openly', password: 'password1' }, { ip: '10.9.0.1' }))), b = play(jar(await post('register', { name: 'Seeker', password: 'password1' }, { ip: '10.9.0.2' }))); await a.until(m => m.t === 'hello'); await b.until(m => m.t === 'hello');
+  a.say({ t: 'create' }); const { code } = await a.until(m => m.t === 'room'); b.say({ t: 'list' }); assert.ok(!(await b.until(m => m.t === 'parties')).l.some(q => q.code === code), 'private');
+  a.say({ t: 'open', on: true }); await a.until(m => m.t === 'room' && m.open); await new Promise(r => setTimeout(r, 100)); b.say({ t: 'list' }); assert.ok((await b.until(m => m.t === 'parties' && m.l.some(q => q.code === code))).l.find(q => q.code === code).host === 'Openly');
+  b.say({ t: 'join', code }); await b.until(m => m.t === 'room'); a.say({ t: 'pause', on: true }); // in camp nothing stops
+  const s1 = await b.until(m => m.t === 's'); assert.ok(s1); a.ws?.close?.(); b.ws?.close?.();
+});
+test('a weapon that is already firing keeps firing when an enemy gets close', () => {
+  const w = new World(), h = w.add(1, 'P', newAccount()); w.start(null); use(w); h.slots = ['pistol', null]; h.god = true; const q = w.L.rooms.find(q => q.type === 'start'); w.mobs = []; h.x = q.px; h.y = q.py;
+  const m = addMob('golem', h.x + 80, h.y); m.M = { ...m.M, spd: 0 }; m.hp = m.max = 1e4; let gap = 80, near = 0, fists = 0; w.next = () => ({ s: h.seq + 1, x: 0, y: 0, aim: 0, d: gap, fire: true });
+  for (let i = 0; i < 180; i++) { gap = Math.max(20, 80 - i); m.x = h.x + gap; m.y = h.y; m.kx = m.ky = 0; const was = m.hp; w.step(); if (gap === 20) { near += m.hp < was; fists += !!h.fist } } assert.ok(near > 2 && !fists, near + ' hits, ' + fists + ' punches');
+});
+test('a run pauses and carries on for the whole party, whoever asks', async () => {
+  const a = play(await account('Halter')), b = play(await account('Waiter')); await a.until(m => m.t === 'hello'); await b.until(m => m.t === 'hello'); a.say({ t: 'create' }); const { code } = await a.until(m => m.t === 'room'); b.say({ t: 'join', code }); await a.until(m => m.t === 'room' && m.members.length === 2);
+  await a.until(m => m.t === 's'); let s = 0; // walk up to the teleporter
+  const W0 = new World(); use(W0); makeLobby(); const pad = W0.L.things.find(t => t.kind === 'table');
+  for (let i = 0; i < 150; i++) { const me = a.log.findLast(m => m.t === 's').me, dx = pad.x - me.x, dy = pad.y + 20 - me.y, d = Math.hypot(dx, dy); if (d < 30) break; a.say({ t: 'i', s: s += 2, a: Array(2).fill(packInput(dx / d, dy / d, 0, 0, 0)) }); await new Promise(r => setTimeout(r, 33)) }
+  a.say({ t: 'go' }); await b.until(m => m.t === 's' && m.lv?.kind === 'dungeon'); b.say({ t: 'pause', on: true }); const p = await a.until(m => m.t === 'paused' && m.on); assert.equal(p.by, 'Waiter'); await new Promise(r => setTimeout(r, 120)); const k = a.log.filter(m => m.t === 's').length; await new Promise(r => setTimeout(r, 250)); assert.ok(a.log.filter(m => m.t === 's').length - k < 3, 'the world stands still');
+  a.say({ t: 'pause', on: false }); await b.until(m => m.t === 'paused' && !m.on); a.ws.close(); b.ws.close();
 });

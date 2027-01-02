@@ -36,10 +36,13 @@ const power=h=>h.pw>=1?1.1:.3+.6*h.pw; /* a half-pulled bow is weak and slow */
 /* buffs that make every attack stronger */
 const might=(h,w)=>!h.bf?1:(has(h,'rage')&&h.hp<=h.max/2?1.3:1)*(has(h,'clean')&&h.sh>=h.maxSh?1.2:1)*(has(h,'sharp')&&w.t==='melee'?1.2:1)*(has(h,'powder')&&w.t!=='melee'?1.15:1);
 const dmg=(h,w)=>w.d*h.dmul*(w.charge?power(h):1)*might(h,w);
+/* critical hits: [chance, how many times the damage]. Bows aim for weak spots: the further they are pulled, the better, and best of all at full pull */
+export const CRIT=[.06,2];
+export const critOf=(h,w)=>w.bow?h.pw>=1?[.45,2.3]:[.08+.22*h.pw,2]:CRIT;
 /* energy for one attack */
 export const costOf=(h,w)=>has(h,'thrift')?Math.round(w.e*7)/10:w.e;
 const blast=(h,R)=>R?R*(has(h,'wide')?1.3:1):0;
-export const shotFrom=(h,w,x,y,a,o={})=>spawn('shots',{own:h,x,y,vx:Math.cos(a)*w.v*(w.charge?.6+.4*h.pw:1),vy:Math.sin(a)*w.v*(w.charge?.6+.4*h.pw:1),l:w.l,l0:w.l,d:dmg(h,w),kb:w.kb??50,pierce:(w.pierce||0)+(has(h,'pierce')&&!o.tur?1:0),bounce:(w.bounce||0)+(has(h,'bounce')&&!o.tur?1:0),home:w.home||0,ex:blast(h,w.ex),fx:w.fx,look:w.look||'dot',col:w.col||['#a3abbc','#f4f4f0'],len:w.len,wid:w.id,ret:w.ret,pull:w.pull,block:w.block,gold:w.gold,zap:w.zap,kids:w.kids,wob:w.wob?rnd(.1,TAU):0,t:0,lag:h.lag||0,...o});
+export const shotFrom=(h,w,x,y,a,o={})=>spawn('shots',{own:h,x,y,vx:Math.cos(a)*w.v*(w.charge?.6+.4*h.pw:1),vy:Math.sin(a)*w.v*(w.charge?.6+.4*h.pw:1),l:w.l,l0:w.l,d:dmg(h,w),kb:w.kb??50,pierce:(w.pierce||0)+(has(h,'pierce')&&!o.tur?1:0),bounce:(w.bounce||0)+(has(h,'bounce')&&!o.tur?1:0),home:w.home||0,ex:blast(h,w.ex),fx:w.fx,look:w.look||'dot',col:w.col||['#a3abbc','#f4f4f0'],len:w.len,wid:w.id,ret:w.ret,pull:w.pull,block:w.block,gold:w.gold,zap:w.zap,kids:w.kids,wob:w.wob?rnd(.1,TAU):0,cr:critOf(h,w),t:0,lag:h.lag||0,...o});
 const flash=(h,x,y,t,big,col)=>show('flash',h.id,x,y,t,big,col);
 /* where a mob was on this player's screen when they attacked. In the browser that is simply where it is drawn */
 export const view=(m,lag)=>W.client?m.v:lag&&m.past?m.past[Math.max(0,m.past.length-1-(m.at-(W.tick-lag)))]||m:m;
@@ -47,7 +50,7 @@ export const view=(m,lag)=>W.client?m.v:lag&&m.past?m.past[Math.max(0,m.past.len
 export function afford(h,w){if(!w.e||freeEnergy(h)||h.en>=costOf(h,w))return true;h.cd=.35;feel('num',h.x,h.y-32,'No energy','#8fe0f8');return false}
 /* pull: how far a charged weapon was held, 0 to 1 */
 export function attack(h,pull=1){
-  const w=WEAPONS[h.slots[h.cur]];if(h.state!=='ok')return;if(h.sw<0&&h.chg<=0&&!(w.charge&&pull>0)&&upClose(h)){punch(h);return}if(h.cd>0||h.fist&&h.sw>=0)return;h.fist=0;h.pw=pull;
+  const w=WEAPONS[h.slots[h.cur]];if(h.state!=='ok')return;if(h.sw<0&&h.chg<=0&&!h.fm&&!(w.charge&&pull>0)&&upClose(h)){punch(h);return}if(h.cd>0||h.fist&&h.sw>=0)return;h.fist=0;h.pw=pull;h.fm=1;
   if(w.e&&!freeEnergy(h)&&!(w.per&&(h.shotN=(h.shotN||0)+1)%w.per&&h.en>=costOf(h,w))){if(!afford(h,w))return;h.en-=costOf(h,w)}
   h.cd=w.cd;const twice=has(h,'echo')&&(h.atkN=((h.atkN||0)+1)%5)===0;h.twice=twice;
   if(w.t==='melee'){h.sw=0;h.swT=Math.min(.3,w.cd*.88);if(!W.mute)h.struck=new Set();h.fired=false;h.side=w.alt?-(h.side||1):1;sfx('swing',w.cd>.5?1.3:.8);return}

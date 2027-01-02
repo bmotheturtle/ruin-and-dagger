@@ -27,7 +27,7 @@ function moveDir(){
 function aimNow(x,y){
   if(G.fire){if(Math.hypot(G.fire.dx,G.fire.dy)>8)return[G.aimed=Math.atan2(G.fire.dy,G.fire.dx),0];G.aimed=null}
   else if(G.touch&&G.mine.chg>0&&G.aimed!=null)return[G.aimed,0]; /* letting go of a bow shoots where you were pointing */
-  if(G.mouse.on&&!G.touch){const dx=G.mouse.x+cam.ox-G.me.x,dy=G.mouse.y+cam.oy-(G.me.y-7);return[Math.atan2(dy,dx),Math.hypot(dx,dy)]}
+  if(G.mouse.on&&!G.touch&&!G.fire&&!G.stick){const dx=G.mouse.x+cam.ox-G.me.x,dy=G.mouse.y+cam.oy-(G.me.y-7);return[Math.atan2(dy,dx),Math.hypot(dx,dy)]}
   const w=WEAPONS[G.mine.slots[G.mine.cur]],t=SET.autoaim||!G.touch?findTarget(G.me,w&&w.t==='melee'?120:210):null;
   if(t){const dx=t.x-G.me.x,dy=t.y-(t.mid||0)-(G.me.y-7);return[Math.atan2(dy,dx),Math.hypot(t.x-G.me.x,t.y-G.me.y)]}
   return[Math.hypot(x,y)>.1?Math.atan2(y,x):G.mine.aim,0]}
@@ -53,7 +53,7 @@ function correct(s,fresh){ /* start from the server's truth, then replay what it
 function newLevel(v){
   for(const k of['mobs','shots','lobs','mines','zones','warns','waves','beams','rays','bolts','ringFx','spikesFx','slashFx','parts','leaves','gusts','items','nums','marks','turrets','circles','timers'])W[k]=[];
   W.boss=null;clearGuesses();known4=new Map();snaps=[];
-  if(v.kind==='lobby')makeLobby();else makeLevel(v.n,v.th,v.seed);
+  if(v.kind==='lobby')makeLobby();else makeLevel(v.n,v.th,v.seed,v.pp||1);W.fired=new Map();W.missed=new Map();
   for(const g of L.gates)g.t=0;paintGround();G.fade=1;G.fading=false;G.shake=0;G.msg=null;G.room=null;G.bad=!!v.bad;G.banner=null;if(v.kind!=='lobby')FX.sfx('door')}
 function onSnap(s){
   if(!live)return;
@@ -72,6 +72,8 @@ function onSnap(s){
   if(s.ev)news(s.ev,clamp(pending.length,0,20));
   if(s.h)for(const[id,x,y,vx,vy]of s.h){const q=W.shots.find(o=>o.id===id&&o.foe);if(q){const t=Math.min(20,pending.length)*DT;q.x+=(x+vx*t-q.x)*.3;q.y+=(y+vy*t-q.y)*.3;q.vx+=(vx-q.vx)*.3;q.vy+=(vy-q.vy)*.3}}
 }
+/* sitting down and getting up is a small hop from one place to the other. x,y: where the hero was drawn a moment ago */
+function hop(h,x,y){const s=h.sit||0;if(h.sat===undefined)h.sat=s;if(h.sat===s)return;const was=h.sat;h.sat=s;if(Math.hypot(x-h.x,y-h.y)<60)h.slide={x:x-h.x,y:y-h.y,t:0,up:was===4?5:was?7:0}}
 const mix=(a,b,q)=>a+(b-a)*q,turnMix=(a,b,q)=>a+angDiff(b,a)*q;
 function between(dt){ /* everyone else is drawn a few steps in the past, between two known moments */
   if(!snaps.length)return;
@@ -91,7 +93,7 @@ function between(dt){ /* everyone else is drawn a few steps in the past, between
     const[id,x1,y1,aim,f,walk,st,sT,sw,swT,side,kick,inv,fl,dash,rush,dx,dy,buff,bonus,rev,who,wid,hp,max,sh,maxSh,chg,veil,skin]=e;if(id===G.user.id){if(G.me)G.me.rev=rev;continue}
     const o=pa.get(id)||e,far=Math.hypot(o[1]-x1,o[2]-y1)>60?1:q,h=old.get(id)||{id,ghosts:[],gt:0,lt:0,wasDash:false,aim,slots:[null,null],cur:0,cd:0};if(!CIDS[who])continue;
     list.push(Object.assign(h,{x:mix(o[1],x1,far),y:mix(o[2],y1,far),aim:turnMix(o[3],aim,far),flip:!!(f&1),moving:!!(f&2),bot:!!(f&4),sit:f>>3&7,can:!!(f&64),orbit:!!(f&128),fist:f&256?1:0,walk:near===a?o[5]:walk,state:STATES[st],st:sT,sw:sw<0?-1:mix(o[8]<0||o[8]>sw?0:o[8],sw,q),swT,side,kick,inv,fl,dash,rush,dx,dy,buff,bonus,rev,who:CIDS[who],C:CHARS[CIDS[who]],slots:[WIDS[wid]||null,null],hp,max,sh,maxSh,chg,veil,skin,name:G.party?.members.find(m=>m.id===id)?.name||CHARS[CIDS[who]].n}))}
-  W.heroes=list.filter(Boolean);
+  W.heroes=list.filter(Boolean);for(const h of W.heroes){if(h!==G.me&&h.px!==undefined)hop(h,h.px,h.py);h.px=h.x;h.py=h.y}
   const ta=new Map((a.u||[]).map(t=>[t[0],t])),was=new Map(W.turrets.map(t=>[t.id,t]));
   W.turrets=(b.u||[]).map(([id,x,y,hp,max,aim,fl,up])=>Object.assign(was.get(id)||{id},{x,y,hp,max,aim:turnMix(ta.get(id)?.[5]??aim,aim,q),fl,up}));
   const pa2=new Map((a.c||[]).map(t=>[t[0],t]));W.pets=(b.c||[]).map(([id,k,x,y,face,go])=>{const o=pa2.get(id),far=o&&Math.hypot(o[2]-x,o[3]-y)<50?q:1;return{kind:PETIDS[k>>3],look:k&7,x:mix(o?.[2]??x,x,far),y:mix(o?.[3]??y,y,far),face,go}});
@@ -108,8 +110,8 @@ function update(dt){
   settle(dt);
   between(dt);
   if(G.phase!=='over'){acc=Math.min(acc+dt,.1);while(acc>=DT){acc-=DT;predict();stepTimers(DT);stepShots(DT);stepThings(DT)}}
-  const f=Math.exp(-14*dt),q=acc/DT,rev=G.me.rev;err.x*=f;err.y*=f;
-  Object.assign(G.me,G.mine,{x:mix(prev.x,G.mine.x,q)+err.x,y:mix(prev.y,G.mine.y,q)+err.y,name:G.user.name,rev});
+  const f=Math.exp(-14*dt),q=acc/DT,rev=G.me.rev,wx=G.me.x,wy=G.me.y;err.x*=f;err.y*=f;if((G.me.sat||0)!==(G.mine.sit||0)&&G.me.sat!==undefined){err.x=err.y=0;prev={x:G.mine.x,y:G.mine.y}}
+  Object.assign(G.me,G.mine,{x:mix(prev.x,G.mine.x,q)+err.x,y:mix(prev.y,G.mine.y,q)+err.y,name:G.user.name,rev});hop(G.me,wx,wy);for(const h of W.heroes)if(h.slide&&(h.slide.t+=dt/.32)>=1)h.slide=null;
   for(const h of W.heroes)trail(h,dt);fadeFx(dt);
   const q2=roomAt(G.me.x,G.me.y)||G.room;if(q2!==G.room){G.room=q2;G.roomT=W.time}}
 
@@ -127,8 +129,8 @@ function camera(dt){
 const at=e=>{const b=cv.getBoundingClientRect();return[(e.clientX-b.left)/b.width*VW,(e.clientY-b.top)/b.height*VH]};
 const near2=(x,y,p,R)=>Math.hypot(x-p[0],y-p[1])<R;
 cv.addEventListener('pointerdown',e=>{
-  e.preventDefault();wakeSound();cv.focus({preventScroll:true});G.touch=e.pointerType!=='mouse';const[x0,y0]=at(e),x=x0-SAFE.l,y=y0-SAFE.t;if(G.phase==='edit')return grabPad(e,x,y);if(G.phase!=='play'||!G.me)return;const u=ui();try{cv.setPointerCapture(e.pointerId)}catch{}
-  if(G.touch){const b=buffUnder(x,y,8);if(b){G.buffTip=b.b;G.tipBy=e.pointerId;buffTip(b.b,e.clientX,e.clientY);return}}
+  e.preventDefault();if(e.pointerType==='mouse'){if(ghost(e))return}else fingerAt=performance.now();wakeSound();cv.focus({preventScroll:true});G.touch=e.pointerType!=='mouse';const[x0,y0]=at(e),x=x0-SAFE.l,y=y0-SAFE.t;if(G.phase==='edit')return grabPad(e,x,y);if(G.phase!=='play'||!G.me)return;const u=ui();try{cv.setPointerCapture(e.pointerId)}catch{}
+  if(G.touch){G.mouse.on=G.mouse.down=false;const b=buffUnder(x,y,8);if(b){G.buffTip=b.b;G.tipBy=e.pointerId;buffTip(b.b,e.clientX,e.clientY);return}}
   if(x>SAFE.w-26&&y<22)return pause();
   const z=u.z.slots||1;if(x>u.slots[0]-2&&x<u.slots[0]+51*z+2&&y>u.slots[1]-3&&y<u.slots[1]+19*z+1)return tap(B.swap);
   if(near2(x,y,u.skill,(G.touch?rad(u,'skill'):u.q)+3))return tap(B.ab);
@@ -136,8 +138,10 @@ cv.addEventListener('pointerdown',e=>{
   if(!G.touch){G.mouse={x:x0,y:y0,on:true,down:e.button===0};if(e.button===2)tap(B.swap);return}
   /* on a button: that one. Anywhere else: whichever of the two is on that side of the screen */
   const onFire=near2(x,y,u.fire,rad(u,'fire')+2),onStick=near2(x,y,u.stick,rad(u,'stick')+2),left=x<clamp((u.stick[0]+u.fire[0])/2,SAFE.w*.3,SAFE.w*.7);
-  if(onStick&&!onFire||!onFire&&left===u.stick[0]<u.fire[0]){if(!G.stick)G.stick={id:e.pointerId,x:clamp(x,24,SAFE.w),y:clamp(y,24,SAFE.h-22),dx:0,dy:0}}else if(!G.fire)G.fire={id:e.pointerId,x,y,dx:0,dy:0}});
-cv.addEventListener('pointermove',e=>{const[x0,y0]=at(e),x=x0-SAFE.l,y=y0-SAFE.t;if(G.phase==='edit')return dragPad(e,x,y);if(e.pointerType==='mouse'){{const b=G.phase==='play'?buffUnder(x,y,1):null;if((b?.b||null)!==(G.buffTip||null)){G.buffTip=b?.b||null;if(b)buffTip(b.b,e.clientX,e.clientY);else hideTip()}}G.touch=false;G.mouse.x=x0;G.mouse.y=y0;G.mouse.on=true;return}for(const s of[G.stick,G.fire])if(s&&s.id===e.pointerId){s.dx=x-s.x;s.dy=y-s.y}});
+  if(onStick&&!onFire||!onFire&&left===u.stick[0]<u.fire[0]){G.stick={id:e.pointerId,x:clamp(x,24,SAFE.w),y:clamp(y,24,SAFE.h-22),dx:0,dy:0}}else{G.fire={id:e.pointerId,x,y,dx:0,dy:0};G.aimed=null}}); /* the newest finger always wins: an old one may have gone without the browser saying so */
+/* tablets sometimes report a mouse that isn't there, often in the corner. While fingers are in use, or just were, it is ignored */
+let fingerAt=-9999;const ghost=e=>!e.clientX&&!e.clientY||G.stick||G.fire||performance.now()-fingerAt<2000;
+cv.addEventListener('pointermove',e=>{if(e.pointerType!=='mouse')fingerAt=performance.now();const[x0,y0]=at(e),x=x0-SAFE.l,y=y0-SAFE.t;if(G.phase==='edit')return dragPad(e,x,y);if(e.pointerType==='mouse'){if(ghost(e))return;{const b=G.phase==='play'?buffUnder(x,y,1):null;if((b?.b||null)!==(G.buffTip||null)){G.buffTip=b?.b||null;if(b)buffTip(b.b,e.clientX,e.clientY);else hideTip()}}G.touch=false;G.mouse.x=x0;G.mouse.y=y0;G.mouse.on=true;return}for(const s of[G.stick,G.fire])if(s&&s.id===e.pointerId){s.dx=x-s.x;s.dy=y-s.y}});
 const buffUnder=(x,y,m)=>{let best=null,d=1e9;for(const b of G.buffAt||[]){const q=Math.max(Math.abs(x-b.x-5),Math.abs(y-b.y-5));if(q<5+m&&q<d){d=q;best=b}}return best};
 /* ---------- placing the touch buttons ---------- */
 let drag=null;
@@ -147,7 +151,10 @@ function dragPad(e,x,y){if(!drag||drag.id!==e.pointerId)return;putPad(drag.k,x+d
 export function sizePad(by){const u=ui(),k=G.pad,p=padAt(u,k);putPad(k,p[0],p[1],clamp(Math.round((u.z[k]+by)*10)/10,.6,2));saveSet()}
 export function editPads(on){G.phase=on?'edit':G.me?'pause':'menu';G.pad='fire';drag=null;if(on)hide();saveSet();editBar(on)}
 const lift=e=>{if(drag?.id===e.pointerId){drag=null;saveSet()}if(G.tipBy===e.pointerId){G.tipBy=null;G.buffTip=null;hideTip()}if(e.pointerType==='mouse')G.mouse.down=false;if(G.stick&&G.stick.id===e.pointerId)G.stick=null;if(G.fire&&G.fire.id===e.pointerId)G.fire=null};
-cv.addEventListener('pointerup',lift);cv.addEventListener('pointercancel',lift);cv.addEventListener('contextmenu',e=>e.preventDefault());
+for(const k of['pointerup','pointercancel','lostpointercapture'])cv.addEventListener(k,lift);
+/* no fingers left on the glass: nothing can still be held */
+for(const k of['touchend','touchcancel'])addEventListener(k,e=>{if(!e.touches.length){G.stick=G.fire=null;if(G.tipBy!=null){G.tipBy=G.buffTip=null;hideTip()}}},{passive:true});
+cv.addEventListener('contextmenu',e=>e.preventDefault());
 addEventListener('keydown',e=>{
   if(e.target.tagName==='INPUT')return;wakeSound();
   if(e.code==='Escape'||e.code==='KeyP'){if(G.phase==='play')pause();else if(G.phase==='pause')resume();return}
@@ -161,15 +168,17 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&G.phase===
 /* ---------- connection ---------- */
 const quiet=()=>{ /* an empty camp behind the menus */
   live=false;G.me=G.mine=null;use(newWorld());newLevel({kind:'lobby'});W.heroes=[];G.fade=0};
-const newWorld=()=>({...newState({client:true,fx:FX,onHit:strike}),parts:[],leaves:[],gusts:[],nums:[]});
+const newWorld=()=>({...newState({client:true,fx:FX,onHit:strike}),fired:new Map(),missed:new Map(),parts:[],leaves:[],gusts:[],nums:[]});
 function begin2(){
-  G.me=G.mine=null;pending=[];outbox=[];taps=0;acc=0;snaps=[];clock=0;G.over=null;live=true;G.phase='play';hide();
+  G.me=G.mine=null;pending=[];outbox=[];taps=0;acc=0;snaps=[];clock=0;G.over=null;G.held=false;live=true;G.phase='play';hide();
   if(G.party?.solo)net.send({t:'pause',on:false})}
 export const net=new Net({
   hello(m){G.user=m.user;G.stats=m.stats;G.acct=m.acct;quiet();menu('title')},
   acct(m){G.acct=m.a;refresh()},
   room(m){const old=G.party;G.party=m;if(live&&old&&!m.solo&&m.members.length!==old.members.length)FX.say(m.members.length>old.members.length?m.members.at(-1).name+' joined':'A player left')},
   start:begin2,s:onSnap,
+  parties(m){G.parties=m.l;if(shown()==='find')menu('find','','still')},
+  paused(m){G.held=m.on;G.heldBy=m.on?m.by:'';if(m.on){if(G.phase==='play'||shown()==='pause'){G.phase='pause';menu('pause')}}else if(G.phase==='pause'||shown()==='pause'){G.phase='play';hide()}},
   over(m){if(m.stats)G.stats=m.stats;G.over=m;menu('over')},
   lobby(m){G.stats=m.stats;G.acct=m.acct;G.party=null;quiet();menu('title',m.m)},
   err(m){complain(m.m)},
@@ -192,7 +201,7 @@ setInterval(()=>{if(live&&G.phase==='play')net.send({t:'ping',n:Math.round(perfo
 function loop(t){
   requestAnimationFrame(loop);const dt=Math.min(.1,(t-last)/1000||0);last=t;
   if(G.phase==='play'){frames++;if(t-since>1000){if(t-since<2000)fps=Math.round(frames*1000/(t-since));since=t;frames=0}}
-  if(!((G.phase==='pause'||G.phase==='edit')&&G.party?.solo)){update(dt);camera(dt)}draw();
+  if(!(G.held||(G.phase==='pause'||G.phase==='edit')&&G.party?.solo)){update(dt);camera(dt)}draw();
   const it=G.phase==='play'&&G.me?.state==='ok'&&!G.me.sit?nearItem(G.me):null;compare(it?.type==='weapon'?it.id:null,G.me?.slots[G.me.cur]||null,!!G.me&&!G.me.slots.includes(null),it?.price)}
 new ResizeObserver(size).observe(document.getElementById('scr'));/* phones report the old size for a moment after turning, and iPhones can keep reading touches from where the screen used to be.
    Setting the viewport again makes them measure it afresh. */

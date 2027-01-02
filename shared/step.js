@@ -1,6 +1,6 @@
 /* Moving everything one step: shots, bombs, warnings, turrets, pickups, rooms and levels.
    stepShots and stepThings also run in the browser, on its own copies. Everything marked "server" decides something. */
-import { FLOORS, T, addChest, addItem, addPartyChest, blocked, dress, fights, humans, kitOf, stepPlates, hitProp, makeLevel, makeLobby, moveBody, nudge, propsNear } from './world.js';
+import { FLOORS, T, addChest, addItem, blocked, dress, fights, humans, kitOf, stepPlates, hitProp, makeLevel, makeLobby, moveBody, nudge, propsNear } from './world.js';
 import { L, TAU, W, angDiff, clamp, dist, free, inGap, jolt, later, num, pick, puff, ri, rnd, roll, say, sfx, show, shuffle, spawn, tell } from './state.js';
 import { WEAPONS, chainBolt, rollWeapon, shotFrom, view } from './weapons.js';
 import { addBoss, clearFoes, enemies, hitMob, prey } from './mobs.js';
@@ -59,7 +59,7 @@ export function stepShot(s,dt){
     if(Math.abs(s.x-v.x)<m.rad+2+big&&Math.abs(s.y-(v.y-m.mid-v.z))<Math.max(m.rad,m.mid)+1+big){
       const a=Math.atan2(s.vy,s.vx);if(ghost){if(s.pierce>0){s.pierce--;(s.hit||(s.hit=new Set())).add(m.id)}else s.l=0;break}
       if(s.ex){s.l=0;endShot(s);break}
-      hitMob(m,s.d,a,s.kb,s.own,s.fx);if(W.server&&s.gold&&roll()<s.gold&&m.kind!=='dummy')addItem({type:'coin',v:1,x:m.x+rnd(-8,8),y:m.y+rnd(0,6)});
+      hitMob(m,s.d,a,s.kb,s.own,s.fx,s.cr);if(W.server&&s.gold&&roll()<s.gold&&m.kind!=='dummy')addItem({type:'coin',v:1,x:m.x+rnd(-8,8),y:m.y+rnd(0,6)});
       if(s.zap){const o=W.mobs.find(q=>q!==m&&!q.dead&&dist(q,m)<85);if(o)chainBolt(v.x,v.y-m.mid,o,s.zap,s.d*.5,s.own,80,'#f0e070')}
       if(s.pierce>0){s.pierce--;(s.hit||(s.hit=new Set())).add(m.id)}else{s.l=0;break}}}
 }
@@ -121,7 +121,7 @@ export function stepItems(dt){
     for(const h of near){const d=dist(h,i);
       if(h.bot&&i.type!=='energy')continue;
       const far=(L.fight?48:130)*(i.type!=='energy'&&has(h,'rich')?1.8:1);if(i.t>.4&&d<far&&d>1){const v=(L.fight?150:230)*dt;i.x+=(h.x-i.x)/d*v;i.y+=(h.y-i.y)/d*v}
-      if(i.t>.4&&d<9){i.gone=true;W.src=h;if(i.type==='coin'){for(const q of humans()){const v=i.v*(has(q,'rich')&&roll()<.25?2:1);q.gold+=v;q.earned+=v;count(q,'coin',v)}sfx('coin')}else if(i.type==='part'){for(const q of humans())q.haul.parts[i.p]=(q.haul.parts[i.p]||0)+1;show('part',i.p,i.x,i.y);sfx('pick')}else for(const q of W.heroes)q.en=Math.min(q.maxEn,q.en+(i.v||3))}break}}
+      if(i.t>.4&&d<9){i.gone=true;W.src=h;if(i.type==='coin'){const v=i.v*(W.heroes.some(q=>has(q,'rich'))&&roll()<.25?2:1);for(const q of humans()){q.gold+=v;q.earned+=v;count(q,'coin',v)}sfx('coin')}else if(i.type==='part'){for(const q of humans())q.haul.parts[i.p]=(q.haul.parts[i.p]||0)+1;show('part',i.p,i.x,i.y);sfx('pick')}else for(const q of W.heroes)q.en=Math.min(q.maxEn,q.en+(i.v||3))}break}}
   W.items=W.items.filter(i=>!i.gone)}
 
 /* ---------- server: rooms. Gates shut when someone walks in, waves come, gates open ---------- */
@@ -149,8 +149,7 @@ function spawnWave(q){
   q.wave++;if(q.waves>1)say('Wave '+q.wave+' of '+q.waves,1.3)}
 function unlock(q){
   q.state=2;L.fight=null;setGates(q,true);if(q.type==='boss')return;clearFoes();W.src={x:q.px,y:q.py};say('Room clear!',1.6);for(const h of humans())count(h,'room');sfx('clear');jolt(2);
-  const spot=(x,y)=>blocked(x,y,10,8)?nudge(x,y,10,8)||[x,y]:[x,y],party=humans().length,two=party>1&&roll()<(q.type==='elite'?.6:.35);
-  addChest(...spot(q.px-(two?60:0),q.py),q.type==='elite'?2:0);if(two)addPartyChest(...spot(q.px+30,q.py),party)}
+  const[x,y]=blocked(q.px,q.py,10,8)?nudge(q.px,q.py,10,8)||[q.px,q.py]:[q.px,q.py];addChest(x,y,q.type==='elite'?2:0)}
 
 /* ---------- server: levels and camp ---------- */
 function wipe(){
@@ -158,8 +157,9 @@ function wipe(){
   for(const h of W.heroes)Object.assign(h,{dash:0,rush:0,kx:0,ky:0,vx:0,vy:0,buff:0,bonus:0,slow:0,sw:-1,struck:null})}
 export const spotFor=(i,s)=>({x:s.x+[0,20,-20,40][i%4],y:s.y+[0,3,3,8][i%4]});
 export function enter(n){
-  wipe();W.run.n=n;W.levelNo=(W.levelNo||0)+1;const s=makeLevel(n,W.run.themes[Math.floor(n/5)],1+Math.floor(Math.random()*2e9));
-  W.heroes.forEach((h,i)=>{if(h.state!=='ok'){h.state='ok';h.hp=1;h.st=0}Object.assign(h,spotFor(i,{x:s.px,y:s.py+4}));if(n&&!W.run.back){h.hp=Math.min(h.max,h.hp+(has(h,'medic')?3:1));h.en=Math.min(h.maxEn,h.en+35)}h.inv=1.2;h.offer=null;
+  wipe();W.run.n=n;W.levelNo=(W.levelNo||0)+1;const s=makeLevel(n,W.run.themes[Math.floor(n/5)],1+Math.floor(Math.random()*2e9),humans().length);
+  W.heroes.forEach((h,i)=>{if(h.state!=='ok'){h.state='ok';h.hp=1;h.st=0}Object.assign(h,spotFor(i,{x:s.px,y:s.py+4}));if(n&&!W.run.back){h.hp=Math.min(h.max,h.hp+(has(h,'medic')?3:1));h.en=Math.min(h.maxEn,h.en+35)}h.inv=1.2;h.offer=null;h.acd=0; /* the ability is ready again on every new level */
+    
     if(h.bot&&n&&n%5===0&&!W.run.back)h.slots[1]=rollWeapon(n,.4,h.slots)}); /* helpers find something better each floor */
   W.run.back=false;W.saveRun?.()}
 export function nextLevel(){
@@ -181,7 +181,7 @@ export const newHaul=()=>({parts:{},found:{}});
 export function outfit(h){
   const o=newHero(h.who,h.id,h.bot,h.bot?{lv:h.lv}:kitOf(h.acct,h.who));Object.assign(o,{name:h.name,god:h.god});
   if(h.bot)o.slots[1]=pick(['shortbow','pistol','knives','sparkwand'].filter(q=>q!==o.slots[0]));else{o.slots[1]=h.acct?.carry||null;if(h.acct)h.acct.carry=null}
-  Object.assign(h,o,{earned:0,kills:0,gold:0,haul:newHaul(),offer:null,secs:0})}
+  Object.assign(h,o,{earned:0,kills:0,gold:0,sum:{},haul:newHaul(),offer:null,secs:0})}
 export function startRun(bad=false){
   W.run={n:0,bad,themes:FLOORS.map(pick),rid:Math.floor(Math.random()*2**50)};for(const h of W.heroes)outfit(h);W.trade=[];enter(0)}
 export function toCamp(){

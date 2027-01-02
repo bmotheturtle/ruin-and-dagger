@@ -2,8 +2,8 @@
 import { DT, L, TAU, W, angDiff, clamp, dist, free, jolt, later, pick, puff, ri, rnd, roll, say, sfx, show, spawn } from './state.js';
 import { T, addChest, addItem, addPortal, blocked, dropCoins, dropPart, moveBody } from './world.js';
 import { boom, roomAt } from './step.js';
-import { canSee, count, hurt } from './heroes.js';
-import { chainBolt } from './weapons.js';
+import { canSee, count, hurt, note } from './heroes.js';
+import { CRIT, chainBolt } from './weapons.js';
 import { has } from './meta.js';
 /* ai: how it behaves (see AI below). col: its shots and sparks. Each biome has its own five */
 export const MOBS={
@@ -64,18 +64,20 @@ export const enemies=()=>W.mobs.some(m=>!m.dead&&m.kind!=='dummy');
 
 /* how far a push moves a mob */
 export const kbOf=m=>m.boss?.06:m.kind==='dummy'?0:m.M.spd===0?.15:m.M.ai==='smash'?.3:m.el?.5:1;
-export function hitMob(m,d,a,push,src,fx){
+/* cr: [chance, times] of a critical hit, if it isn't the usual one */
+export function hitMob(m,d,a,push,src,fx,cr=CRIT){
   if(m.dead||m.safe||W.mute)return;
   const front=m.M.front&&!m.act&&!m.hop&&push>0&&!(m.stun>0)&&Math.abs(angDiff(a+Math.PI,m.look??0))<1.1; /* shells face you */
   if(W.client)return W.onHit?.(m,m.arm?0:front?d*.35:m.stone&&m.M.stone?d*.4:d,a,push); /* the browser shows its guess; the server decides */
   const k=kbOf(m);let crit=false;
-  if(src&&src.bf&&push>0){if(src.sting){src.sting=false;src.veil=Math.min(src.veil,.2);d*=3;crit=true}else if(has(src,'focus')&&roll()<.15){d*=2;crit=true}
+  if(src&&src.bf&&push>0){if(src.sting){src.sting=false;src.veil=Math.min(src.veil,.2);d*=3;crit=true}else if(roll()<cr[0]+(has(src,'focus')?.15:0)){d*=cr[1];crit=true}
     if(has(src,'finish')&&m.hp<m.max*.25)d*=1.5;if(has(src,'giant')&&(m.boss||m.el))d*=1.25;if(has(src,'first')&&m.hp>=m.max&&m.kind!=='dummy')d*=1.6;
     const n=src.hits=(src.hits||0)+1;if(has(src,'cold')&&n%6===0)fx={...fx,freeze:Math.max(.7,fx?.freeze||0)};if(has(src,'venom')&&n%4===0)fx={...fx,poison:Math.max(3,fx?.poison||0)};
     if(has(src,'static')&&n%7===0&&!src.arcing){src.arcing=true;const o=W.mobs.find(q=>q!==m&&!q.dead&&!q.under&&dist(q,m)<90);if(o)free(()=>chainBolt(m.x,m.y-m.mid,o,2,d*.6,src,80,'#f0e070'));src.arcing=false}}
   if(front){d*=.35;free(()=>puff(m.x+Math.cos(a+Math.PI)*m.rad,m.y-m.mid,4,['#ffffff','#a3abbc']))}
   if(m.stone&&m.M.stone)d*=.4;
   if(m.arm>0){m.arm-=d;d=Math.max(0,-m.arm);if(m.arm<=0){m.arm=0;free(()=>{W.src=m;puff(m.x,m.y-m.mid,16,['#a3abbc','#f4f4f0'],110);sfx('door');m.stun=Math.max(m.stun,.7)})}}
+  if(src?.sum&&m.kind!=='dummy'){const q=Math.min(d,Math.max(0,m.hp));note(src,'dealt',q);if(crit)note(src,'crits');if(W.server&&L.kind!=='lobby'&&d<1e5&&d>(src.sum.best||0))src.sum.best=d;const w=src.slots?.[src.cur];if(w&&q)note(src,'w_'+w,q)}
   m.hp-=d;m.fl=.09;m.kx+=Math.cos(a)*push*k;m.ky+=Math.sin(a)*push*k;
   if(fx){const hot=has(src,'burnup')?2:1;if(fx.burn){m.burn=Math.max(m.burn,fx.burn);m.hot=hot}if(fx.poison){m.poison=Math.max(m.poison,fx.poison);m.hot=hot}if(fx.slow)m.slow=Math.max(m.slow,fx.slow);if(fx.freeze&&!m.boss)m.stun=Math.max(m.stun,fx.freeze*(m.el?.5:1));else if(fx.freeze)m.slow=1;if(fx.stun)m.stun=Math.max(m.stun,m.boss?fx.stun*.25:fx.stun*(m.el?.6:1))}
   free(()=>{W.src=m;show('hit',m.id,d,src?src.id:0,m.x,m.y,m.kind,crit?1:0);
@@ -83,7 +85,7 @@ export function hitMob(m,d,a,push,src,fx){
     if(m.boss)for(m.fed??=.9;m.hp>0&&m.hp<m.max*m.fed;m.fed-=.1)for(let i=0;i<1+W.heroes.length;i++)addItem({type:'energy',v:5,x:m.x+rnd(-26,26),y:m.y+rnd(6,24)}); /* long fights stay fed */
     if(m.hp<=0&&!m.dead)killMob(m,src)})}
 function killMob(m,src){
-  m.dead=true;if(src&&src.id&&!src.bot&&!m.minion)src.kills++;if(src&&!src.bot&&src.acct){count(src,'kill',1,m.kind);if(m.el)count(src,'elite')}show('die',m.id,m.x,m.y,m.kind);if(m.boss)return bossDown(m);
+  m.dead=true;if(src&&src.id&&!m.minion)src.kills=(src.kills||0)+1;if(src&&!src.bot&&src.acct){count(src,'kill',1,m.kind);if(m.el)count(src,'elite')}show('die',m.id,m.x,m.y,m.kind);if(m.boss)return bossDown(m);
   if(src&&src.bf){if(has(src,'soul'))src.en=Math.min(src.maxEn,src.en+3);if(has(src,'leech')&&roll()<.06&&src.hp<src.max&&src.state==='ok'){src.hp++;show('num',src.x,src.y-32,'+1','#7cff9a')}}
   const M=m.M;
   if(M.ai==='bomb')later(.05,()=>{W.src=m;boom(m.x,m.y,24,6+L.n,null,null,'#f28a3a')});
@@ -217,6 +219,8 @@ const roots=(m,a,n,gap=15)=>{for(let i=1;i<=n;i++){const x=m.x+Math.cos(a)*i*gap
 function quake(m,o={}){
   const {x=m.x,y=m.y,wait=0,v=100,max=210,col,slow,after}=o,h=prey(m),near=h?Math.atan2((h.y-y)/.8,h.x-x):rnd(0,TAU),g=after===undefined?near+rnd(.5,.72)*(roll()<.5?1:-1):after+.6*(roll()<.5?1:-1);
   spawn('waves',{x,y,R:20,v,max,w:6,g,wait,...(col?{col}:{}),...(slow?{slow}:{})});return g}
+/* bosses that vanish show where they will come out first. secs: how long the sign stays */
+const appear=(m,x,y,secs)=>{spawn('warns',{x,y,R:m.rad+8,t:secs,t0:secs,soft:1,tele:1,col:m.B.col[0]});puff(m.x,m.y-20,8,m.B.col,60);sfx('zap',.7)};
 /* each attack is a small script: "yield 0.5" means wait half a second */
 const ATTACKS={
   rustroot:[
@@ -239,7 +243,7 @@ const ATTACKS={
     function*(m){let g;for(let i=0;i<(m.rage?3:2);i++){warn(m.x,m.y,32,.95,{d:heavy(),col:'#8fe0f8'});g=quake(m,{wait:.95,max:230,col:'#8fe0f8',slow:1,after:g});yield .95}yield .6}],
   prism:[
     function*(m){const n=m.rage?6:4,off=rnd(0,1),s=roll()<.5?1:-1;for(let k=0;k<n;k++)spawn('beams',{own:m,a:off+k*TAU/n,len:240,warn:.9,t:3.1,spin:.42*s,w:5,col:m.B.col});yield 4.2},
-    function*(m){for(let i=0;i<3;i++){const[x,y]=someSpot(m);puff(m.x,m.y-20,18,m.B.col,110);m.x=x;m.y=y;[m.x,m.y]=inRoom(m,x,y,3);puff(m.x,m.y-20,18,m.B.col,110);sfx('zap',1.2);yield .4;ringOut(m.x,m.y-20,m.rage?18:13,92,i*.13,{look:'fline',len:6,col:m.B.col});yield .45}},
+    function*(m){for(let i=0;i<3;i++){const[x,y]=inRoom(m,...someSpot(m),3);appear(m,x,y,.75);yield .75;puff(m.x,m.y-20,18,m.B.col,110);m.x=x;m.y=y;puff(m.x,m.y-20,18,m.B.col,110);sfx('zap',1.2);yield .3;ringOut(m.x,m.y-20,m.rage?18:13,92,i*.13,{look:'fline',len:6,col:m.B.col});yield .45}},
     function*(m){for(let i=0;i<(m.rage?8:5);i++){const h=prey(m),[x,y]=h&&i%2?inRoom(m,h.x,h.y):someSpot(m);warn(x,y,12,.85,{fall:'shard',col:'#cf8aff',then:()=>ringOut(x,y-4,6,82,rnd(0,1),{look:'fline',len:5,col:m.B.col,l:1.4})});yield .22}yield .9},
     function*(m){for(let i=0;i<(m.rage?10:6);i++){foe(m.x+(i%2?20:-20),m.y-24,aimOf(m)+(i%2?.9:-.9),92,{home:1.7,l:3.6,look:'orb',col:m.B.col});sfx('shoot',.6);yield .2}},
     function*(m){for(let w=0;w<2;w++){const q=m.room,gap=ri(3,q.h-4);for(let j=0;j<q.h;j++)if(Math.abs(j-gap)>1)foe((w?q.x1+.5:q.x0+.5)*T,(q.y0+j+.5)*T-6,w?Math.PI:0,88,{look:'orb',col:m.B.col,l:5});yield 1.1}yield .6}],
@@ -253,7 +257,7 @@ const ATTACKS={
     function*(m){for(let i=0;i<4;i++){const a=aimOf(m);for(const o of m.rage?[-.7,-.25,.25,.7]:[-.5,.5])foe(m.x,m.y-20,a+o,165,{look:'bone',ret:1,l:2.6,col:['#e6dfc8','#fff'],curve:-o*1.5});sfx('swing');yield .45}yield .6},
     function*(m){for(let i=0;i<(m.rage?9:6);i++){foe(m.x+rnd(-14,14),m.y-30,-Math.PI/2+rnd(-1,1),76,{home:1.9,l:4,look:'skull',col:['#e6dfc8','#7cff9a']});sfx('zap',.6);yield .24}yield .4},
     function*(m){say('Rise!',1);for(let i=0;i<(m.rage?4:3);i++){const[x,y]=someSpot(m);spawn('marks',{x,y,kind:'boneguard',t:.9,minion:true})}yield 1.2},
-    function*(m){for(let k=0;k<(m.rage?4:3);k++){const h=prey(m);if(!h)return;puff(m.x,m.y-20,16,['#43325f','#7cff9a'],90);const a=rnd(0,TAU),[x,y]=inRoom(m,h.x+Math.cos(a)*30,h.y+Math.sin(a)*22,2);m.x=x;m.y=y;sfx('zap');warn(m.x,m.y,36,.55,{d:heavy(),col:'#7cff9a',slash:1});yield .62;fanOut(m.x,m.y-16,aimOf(m),5,1.4,110,{look:'orb',col:['#7cff9a','#fff']});yield .3}},
+    function*(m){for(let k=0;k<(m.rage?4:3);k++){const h=prey(m);if(!h)return;const a=rnd(0,TAU),[x,y]=inRoom(m,h.x+Math.cos(a)*30,h.y+Math.sin(a)*22,2);appear(m,x,y,.6);yield .6;puff(m.x,m.y-20,16,['#43325f','#7cff9a'],90);m.x=x;m.y=y;sfx('zap');warn(m.x,m.y,36,.55,{d:heavy(),col:'#7cff9a',slash:1});yield .62;fanOut(m.x,m.y-16,aimOf(m),5,1.4,110,{look:'orb',col:['#7cff9a','#fff']});yield .3}},
     function*(m){const s=roll()<.5?1:-1;for(let i=0;i<44;i++){foe(m.x,m.y-20,i*.33*s,88,{look:'orb',col:['#7cff9a','#ffffff']});foe(m.x,m.y-20,-i*.21*s+2,66,{look:'orb',col:['#cf8aff','#ffffff']});if(i%11===0){const h=prey(m);if(h)warn(h.x,h.y,16,.8,{spike:3,col:'#7cff9a'})}yield .075}}]
 };
 function bossStep(m,dt){

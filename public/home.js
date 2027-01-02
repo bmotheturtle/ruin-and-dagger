@@ -86,8 +86,16 @@ const MOVES = {
   }
 };
 const blink = a => a.map((s, j) => s.replace(/e+/g, (m, x) => a[j + 1]?.[x] === 'e' ? s[x - 1].repeat(m.length) : '#'.repeat(m.length)));
+/* a size smaller, in the same pixels: these columns and rows are left out. Eyes, noses and markings stay whole */
+const SMALLER = { cat: [[1, 7], [3, 10]], slime: [[1, 7], [8]], owl: [[1, 12], [5, 13]], drake: null }, ODDCUT = { slime0: [[1, 8], [8]], slime3: [[1, 7], [4]], slime5: [[2, 7], [10]], slime6: [[2, 7], [4]], slime7: [[1, 7], [11]], cat4: [[1, 7], [3, 7]], owl3: [[1, 12], [11, 13]] };
+const dull = (a, i) => Math.min(...[i - 1, i + 1].map(k => [...a[i]].reduce((n, ch, x) => n + (ch !== a[k][x]), 0))), turn = a => [...a[0]].map((_, x) => a.map(s => s[x]).join(''));
+const dullest = (a, n) => { const out = []; while (out.length < n) { let b = 1; for (let i = 1, q = 99; i < a.length - 1; i++) { const d = out.some(o => Math.abs(o - i) < 2) ? 99 : dull(a, i); if (d < q) { q = d; b = i } } out.push(b) } return out };
+function shrink(k, l, a, frames) {
+  const [cx, cy] = ODDCUT[k + l] || SMALLER[k] || [dullest(turn(a), 2), dullest(a, 1)];
+  return frames.map(f => { const o = (f[0].length - a[0].length) / 2, low = f.length < a.length ? a.length - 8 : 99; return f.filter((_, j) => !cy.includes(j >= low ? j + 1 : j)).map(s => [...s].filter((_, x) => !cx.includes(x - o)).join('')) });
+}
 const PETART = {};
-export const petArt = (k, l = 0) => PETART[k + l] ||= (([a, m]) => [a, MOVES[k](a), blink(a)].map(q => setOf(outlined(q[0].length + 2, q.length + 2, () => spr(q, 1, 1, { ...m, '#': INK })))))(PETPIC[k][l] || PETPIC[k][0]);
+export const petArt = (k, l = 0) => PETART[k + l] ||= (([a, m]) => shrink(k, l, a, [a, MOVES[k](a), blink(a)]).map(q => setOf(outlined(q[0].length + 2, q.length + 2, () => spr(q, 1, 1, { ...m, '#': INK })))))(PETPIC[k][l] || PETPIC[k][0]);
 export function drawPet(p) {
   const t = W.time, fly = p.kind === 'drake', hop = p.kind === 'owl' || p.kind === 'slime', x = Math.round(p.x), y = Math.round(p.y), A = petArt(p.kind, p.look), u = (t * 3.2) % 1, jump = hop && p.go ? Math.round(Math.sin(u * Math.PI) * 5) : 0,
     q = fly ? Math.floor(t * (p.go ? 9 : 5)) % 2 : hop ? p.go ? p.kind === 'owl' ? +(jump > 1) : +(jump < 2) : (t + p.look * .7) % 3.4 < .14 ? 2 : p.kind === 'slime' ? Math.floor(t * 2) % 2 : 0 : p.go ? Math.floor(t * 9) % 2 : (t + .9) % 3.1 < .14 ? 2 : 0,

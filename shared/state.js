@@ -47,11 +47,12 @@ export const jolt = n => show('jolt', n, W.src?.x ?? 0, W.src?.y ?? 0);
 export const later = (t, fn) => { if (!W.mute) W.timers.push({ t, fn, a: W.actor }) };
 
 /* things that fly, burn or warn: made once, then each side moves its own copy */
-const KEEP = ['id', 'foe', 'x', 'y', 'vx', 'vy', 'l', 'l0', 'look', 'col', 'len', 'wid', 'ret', 'home', 'bounce', 'wob', 'curve', 'pull', 'block', 'z', 'T', 'vz0', 'R', 't', 't0', 'v', 'max', 'w', 'slow', 'kind', 'c', 'a', 'spin', 'warn', 'fall', 'spike', 'slash', 'soft', 'pool', 'x1', 'y1', 'p', 'fill', 'k', 'pierce'];
+const KEEP = ['id', 'foe', 'x', 'y', 'vx', 'vy', 'l', 'l0', 'look', 'col', 'len', 'wid', 'ret', 'home', 'bounce', 'wob', 'curve', 'pull', 'block', 'z', 'T', 'vz0', 'R', 't', 't0', 'v', 'max', 'w', 'slow', 'kind', 'c', 'a', 'spin', 'warn', 'fall', 'spike', 'slash', 'soft', 'tele', 'pool', 'x1', 'y1', 'p', 'fill', 'k', 'pierce'];
 export function spawn(list, o) {
   if (W.mute) return o;
-  o.id ??= W.nid++; W[list].push(o);
-  if (W.server) { const c = {}; for (const k of KEEP) if (o[k] !== undefined && o[k] !== null && o[k] !== 0 && o[k] !== false) c[k] = tidy(o[k]); if (o.own) c.o = o.own.id; W.ev.push({ a: o.tur ? 0 : W.actor, e: ['+', list, c] }) }
+  o.id ??= W.nid++; W[list].push(o); const first = list === 'shots' && !o.foe && W.actor && W.src === o.own && o.own?.id === W.actor; // fired by a player this very moment
+  if (first && W.client) { W.fired?.set(o.own.seq, false); if (W.fired?.size > 200) W.fired.clear() }
+  if (W.server) { const c = {}; for (const k of KEEP) if (o[k] !== undefined && o[k] !== null && o[k] !== 0 && o[k] !== false) c[k] = tidy(o[k]); if (o.own) c.o = o.own.id; W.ev.push({ a: o.tur ? 0 : W.actor, q: first ? o.own.seq : 0, e: ['+', list, c] }) }
   return o;
 }
 /* shockwaves are rings with four openings. How far a spot is from the middle of the nearest one, as an angle */

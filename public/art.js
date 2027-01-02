@@ -128,7 +128,8 @@ export function drawRot(id,x,y,ang,flip,glow=0){const w=WEAPONS[id],k=weaponPic(
   if(glow){c.globalAlpha*=glow;c.drawImage(WPIC[id+'*']||(WPIC[id+'*']=tint(k,'#ffffff')),-w.g[0]-1.5,-w.g[1]-1.5)}c.restore()}
 /* for boxes, shelves and the ground: blades stand diagonally, the rest lie flat */
 const ICON={};
-export function icon(id){if(ICON[id])return ICON[id];const w=WEAPONS[id],s=weaponPic(id);if(w.t!=='melee'&&w.look!=='fly')return ICON[id]=s;
+export function icon(id){if(ICON[id])return ICON[id];const w=WEAPONS[id],s=weaponPic(id);if(w.bow)return ICON[id]=mk(s.width,s.height,()=>{const m=w.g[1]+1,L=w.len0+1;c.drawImage(s,0,0);r(2,2,1,s.height-4,'#f4f4f0');c.drawImage(s,0,0);r(1,m-1,L-1,3,INK);r(2,m,L-4,1,'#dba566');r(L-3,m-1,1,3,'#f4f4f0');r(L-2,m,1,1,'#ffffff');r(2,m-1,1,3,'#cc3a46')}); /* strung, with an arrow on it */
+  if(w.t!=='melee'&&w.look!=='fly')return ICON[id]=s;
   const R=Math.ceil(Math.hypot(s.width,s.height)/2)+1,q=Math.SQRT1_2,cx=w.len0/2,cy=w.a.length/2;
   const k=outlined(R*2,R*2,()=>{for(let y=1;y<R*2-1;y++)for(let x=1;x<R*2-1;x++){const a=x+.5-R,b=y+.5-R,f=INKS[(w.a[Math.floor(cy+(a+b)*q)]||'')[Math.floor(cx+(a-b)*q)]];if(f)r(x,y,1,1,f)}}),d=k.getContext('2d').getImageData(0,0,R*2,R*2).data;let a=99,b=99,e=0,f=0;
   for(let j=0;j<R*2;j++)for(let i=0;i<R*2;i++)if(d[(j*R*2+i)*4+3]){a=Math.min(a,i);b=Math.min(b,j);e=Math.max(e,i);f=Math.max(f,j)}

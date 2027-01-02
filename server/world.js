@@ -5,7 +5,7 @@ import { B, press } from '../shared/input.js';
 import { CIDS, OWN, STATES, newHero, updateHero, botInput } from '../shared/heroes.js';
 import { WEAPONS, WIDS } from '../shared/weapons.js';
 import { BUFFLEVELS, buy, cashIn, giveBuff } from '../shared/meta.js';
-import { THEMES, dress, kitOf, stepGarden, stepPad } from '../shared/world.js';
+import { THEMES, dress, kitOf, putCan, stepGarden, stepPad, stepSplash } from '../shared/world.js';
 import { lookOf, lvl, unlockedBetween } from '../shared/profile.js';
 import { KINDS, addMob, updateMob } from '../shared/mobs.js';
 import { enter, newHaul, offerFor, outfit, stepItems, stepPicking, stepRooms, stepShots, stepThings, stepTimers, startRun, stepFriends, takeBuff, PETIDS, toCamp, spotFor } from '../shared/step.js';
@@ -16,7 +16,7 @@ const QUEUE_MAX = 10, HOLD = 15; // input buffer, and how many ticks to repeat a
 const HELPER = -1;               // the computer helper's id; players have ids from 1
 
 /* what is remembered about a hero between levels */
-const KEPT = 'who lv abi skin bf max hp maxSh sh maxEn en slots cur second gold earned kills secs'.split(' ');
+const KEPT = 'who lv abi skin bf max hp maxSh sh maxEn en slots cur second gold earned kills secs sum'.split(' ');
 
 export class World {
   /* on.keep(id, account): something a player owns changed. on.ended(id, details, result): their run is over */
@@ -83,8 +83,13 @@ export class World {
     const got = { ...cashIn(h.acct, { gold: h.gold, haul: h.haul, n, bad: this.run.bad, kills: h.kills }, result === 'win'), earned: h.earned, kills: h.kills, level: n, who: h.who, bad: !!this.run.bad, seconds: Math.round(h.secs) };
     this.changed(h); this.on.ended?.(id, got, result); return got;
   }
+  /* everybody's numbers for the end of the run */
+  team() {
+    return this.heroes.map(h => { const s = h.sum || {}, fav = Object.keys(s).filter(k => k.startsWith('w_')).sort((a, b) => s[b] - s[a])[0];
+      return { id: h.id, name: h.name || h.C.n, who: h.who, skin: h.skin, bot: h.bot, kills: h.kills || 0, fav: fav ? fav.slice(2) : null, ...Object.fromEntries(['dealt', 'taken', 'hits', 'skills', 'crits', 'best', 'downs', 'revives', 'potions', 'finds'].map(k => [k, Math.round(s[k] || 0)])) } });
+  }
   nearTable(id) { use(this); const h = this.hero(id), t = L.things.find(q => q.kind === 'table'); return !!h && !!t && dist(h, t) < 70 }
-  tryWeapon(id, w) { use(this); const h = this.hero(id); if (this.run || !h || !WIDS.includes(w)) return; h.slots[h.cur] = w; h.sw = -1; h.chg = 0; h.cd = .1 }
+  tryWeapon(id, w) { use(this); const h = this.hero(id); if (this.run || !h || !WIDS.includes(w)) return; putCan(h); h.slots[h.cur] = w; h.sw = -1; h.chg = 0; h.cd = .1 }
   /* the camp's shops. Returns why not, or null */
   purchase(id, m) {
     use(this); const h = this.hero(id); if (this.run || !h) return 'You can only do that in camp.';
@@ -136,7 +141,7 @@ export class World {
     this.marks = this.marks.filter(m => m.t > 0);
     for (const m of [...this.mobs]) if (!m.dead) { updateMob(m, DT); m.past.push({ x: m.x, y: m.y, z: m.z }); if (m.past.length > REWIND + 2) m.past.shift(); m.at = this.tick }
     this.mobs = this.mobs.filter(m => !m.dead);
-    stepShots(DT); stepThings(DT); stepFriends(DT); stepItems(DT); if (!this.run) { stepPad(DT); if (this.tick % 60 === 1) stepGarden() }
+    stepShots(DT); stepThings(DT); stepFriends(DT); stepItems(DT); if (!this.run) { stepPad(DT); stepSplash(); if (this.tick % 60 === 1) stepGarden() }
     this.mobs = this.mobs.filter(m => !m.dead); this.actor = 0;
   }
 
@@ -154,7 +159,7 @@ export class World {
   slow() { // only sent when it changes
     const l = this.L;
     return {
-      lv: { no: this.levelNo, kind: l.kind, n: l.n, th: l.tid, seed: l.seed, bad: this.run?.bad ? 1 : 0 },
+      lv: { no: this.levelNo, kind: l.kind, n: l.n, th: l.tid, seed: l.seed, bad: this.run?.bad ? 1 : 0, pp: l.people || 1 },
       things: l.things.map(t => [t.tid, t.kind, r1(t.x), r1(t.y), t.off ? 1 : 0, t.who || 0]),
       rs: l.rooms.map(q => q.state + (q.seen ? 4 : 0)), gone: l.broken,
       mines: this.mines.map(m => [m.id, r1(m.x), r1(m.y)]), circles: this.circles.map(z => [z.id, r1(z.x), r1(z.y), z.R, Math.round(z.end ??= this.tick + z.t * TICK)]),
@@ -173,5 +178,6 @@ export class World {
     if (this.goNext && this.run && l0.kind === 'dungeon') o.go = [l0.n + 1, this.run.themes[Math.floor((l0.n + 1) / 5)]]; // on the way to the next level
     return o;
   }
-  newsFor(id) { const l = []; for (const e of this.ev) if (e.a !== id && (!e.to || e.to === id)) l.push(e.e); return l }
+  /* a player's own shots were already shown by their browser. They are sent along with the moment they were fired, in case the browser missed one */
+  newsFor(id) { const l = []; for (const e of this.ev) if (e.a !== id && (!e.to || e.to === id)) l.push(e.e); else if (e.q && e.a === id) l.push(['mine', e.q, e.e[2]]); return l }
 }

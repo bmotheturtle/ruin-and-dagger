@@ -58,8 +58,9 @@ function panel(title,kids,{cls='',note='',right=null,foot=null,x=null}={}){
   $('pn').querySelector(G.touch?'button.go':'input,button.go')?.focus({preventScroll:true})} /* no surprise keyboard on phones */
 export const complain=s=>{if(notice&&!$('menu').hidden){notice.textContent=s;notice.hidden=!s}else FX.say(s,3)};
 export const hide=()=>{$('menu').hidden=true;hideTip();cv.focus({preventScroll:true})};
-export function resume(){G.phase='play';if(G.party?.solo)net.send({t:'pause',on:false});hide()}
-export function pause(){G.phase='pause';if(G.party?.solo)net.send({t:'pause',on:true});menu('pause')}
+const stops=()=>G.party&&(G.party.solo||L.kind==='dungeon'); /* in a run the pause button stops the game for the whole party, in camp it is only a menu */
+export function resume(){G.phase='play';if(stops())net.send({t:'pause',on:false});hide()}
+export function pause(){G.phase='pause';if(stops())net.send({t:'pause',on:true});menu('pause')}
 const seg=(opts,get,set,cls='')=>{const b=opts.map(([k,s])=>{const e=btn(s,()=>{set(k);b.forEach((q,j)=>q.setAttribute('aria-pressed',get()===opts[j][0]))},'opt');e.setAttribute('aria-pressed',get()===k);return e});return div('seg '+cls,b)};
 const choice=(name,opts,get,set)=>div('set',el('span',{},name),seg(opts.map((o,i)=>[i,o]),get,i=>{set(i);saveSet()}));
 const onoff=(name,k)=>choice(name,['On','Off'],()=>SET[k]?0:1,i=>{SET[k]=!i});
@@ -114,8 +115,11 @@ const twoPane=(left,...right)=>div('two',div('side',left),div('main',...right));
 let forgePick=null,forgeTab='Ready',rackPick=null,rackTab='All',heroTab='up',profTab='quests';
 /* ---------- between levels ---------- */
 let load=null;
+const KINDS={hit:['Attack','#ff8a5a'],safe:['Defence','#5cb8f0'],move:['Speed','#7cd86a'],trick:['Special','#c58aff'],gold:['Treasure','#f0c750']};
+const KIND={safe:'vital armor plate regen steady nova calm skin chance medic leech potion',move:'haste swift draw tail skill',gold:'rich bargain lucky thrift soul cells',trick:'cold venom static orbit echo friends burnup bounce reflect'};
+const kindOf=b=>Object.keys(KIND).find(k=>KIND[k].split(' ').includes(b))||'hit';
 const BIGS={autumn:()=>treeArt('#b8472a','#d8672e','#f0953e'),green:()=>treeArt('#2f6a44','#4f8a4a','#7cba5c'),pine:()=>PINE,crystal:()=>CRYSB,anvil:()=>ANVIL,grave:()=>GRAVE};
-const TIPS=['Slip through the gaps in a shockwave.','Orange rooms are elite rooms: hard, but worth it.','Your shield comes back if you avoid hits for a moment.','Find a weapon often enough and you can craft it. Rare ones need fewer finds.','Enemies right in front of you? Anyone with a ranged weapon uses bare hands.','Helpers pick up weapons you leave behind. Be quick if you want one.','Swap weapons when your energy runs low. Melee costs none.','Armoured enemies must lose their armour first.','Purple warning circles? Walk out, don\'t dash in.'.replace('Purple w','W'),'Point at a buff, or hold it, to read what it does.','Your pet can\'t be hurt. Let it scratch.','Daily quests are on the board in camp.','Coins turn into cash when the run ends. Deeper runs give more.','Party chests open when everyone stands on a plate.','Shelled enemies turn slowly. Get behind them.'];
+const TIPS=['Slip through the gaps in a shockwave.','Orange rooms are elite rooms: hard, but worth it.','Your shield comes back if you avoid hits for a moment.','Find a weapon often enough and you can craft it. The rarer it is, the more finds it takes.','Critical hits show up big and orange.','A fully drawn bow lands far more critical hits.','Shops sell better weapons the deeper you go.','A glowing ring with a shape in it means a boss is about to appear there.','Attack an enemy right in front of you and you use bare hands. Keep firing and your weapon keeps going.','Helpers pick up weapons you leave behind. Be quick if you want one.','Swap weapons when your energy runs low. Melee costs none.','Armoured enemies must lose their armour first.','Purple warning circles? Walk out, don\'t dash in.'.replace('Purple w','W'),'Point at a buff, or hold it, to read what it does.','Your pet can\'t be hurt. Let it scratch.','Daily quests are on the board in camp.','Coins turn into cash when the run ends. Deeper runs give more.','Party chests open when everyone stands on a plate.','Shelled enemies turn slowly. Get behind them.'];
 function scene(th){ /* your party walking through the next place */
   const t=THEMES[th],boss=load.n%5===4,WID=300,H=boss?108:52,cn=el('canvas',{width:WID,height:H,class:'scene'}),x=cn.getContext('2d'),F=H-14;x.imageSmoothingEnabled=false;
   const strip=mk(192,H,()=>{r(0,0,192,H,t.void);r(0,F-22,192,16,t.wf);for(let i=0;i<12;i++){r(i*16,F-22,15,2,t.cl);r(i*16+(i%2)*8,F-14,1,8,t.cd)}r(0,F-6,192,20,t.f);for(let i=0;i<12;i++){r(i*16,F-6,1,20,t.fl);if(i%3===0)r(i*16+1,F+2,15,6,t.fa)}r(0,F-6,192,2,'rgba(20,16,28,.35)');r(0,F+2,192,1,t.fl)});
@@ -133,14 +137,23 @@ export function loading(n,th,offer,left){
     panel(el('header',{},el('h1',{},stageName(n)),el('span',{class:'place'},boss?BOSS[t.boss].n:t.n),G.bad?amt(SKULL,'Badass','badass'):null),[S.cn,path,load.box,el('p',{class:'tip'},TIPS[Math.floor(Math.random()*TIPS.length)]),el('span',{class:'bar load'},load.bar)],{cls:'loading'});
     const loop=()=>{if(shown()!=='load'||!load)return;const q=performance.now()-load.t0;S.frame(q);load.bar.style.width=Math.round(Math.min(load.here?1:load.offer?.some?.(Boolean)&&load.pick<0?.35:.85,q/LOADMS)*100)+'%';if(load.here&&q>LOADMS)return arrived();requestAnimationFrame(loop)};loop()}
   const num=BUFFLEVELS.filter(k=>k<n-1).length+1,all=BUFFLEVELS.length;
-  if(offer&&!load.offer){load.offer=offer;const cards=offer.map((b,i)=>{const e=btn('',()=>{if(load.pick>=0)return;load.pick=i;load.t0=performance.now()-LOADMS*.35;net.send({t:'buff',i});cards.forEach((q,j)=>{q.setAttribute('aria-pressed',j===i);q.disabled=j!==i});load.head.textContent=G.party?.solo?'':'Waiting for the others'},'card');const k=buffPic(b);e.append(el('span',{class:'bx'},big(k,Math.min(3,30/k.width,28/k.height))),el('b',{},BUFFS[b][0]),el('span',{},BUFFS[b][1]));return e});
-    $('pn').classList.add('picking');load.head=el('h2',{},'Pick a buff');load.box.replaceChildren(div('ph',load.head,el('small',{},num+' of '+all)),div('cards',cards),G.mine?buffRow(G.mine,all):'')}
+  if(offer&&!load.offer){load.offer=offer;const cards=offer.map((b,i)=>{const e=btn('',()=>{if(load.pick>=0)return;load.pick=i;load.t0=performance.now()-LOADMS*.35;net.send({t:'buff',i});cards.forEach((q,j)=>{q.setAttribute('aria-pressed',j===i);q.disabled=j!==i});load.box.classList.add('picked');load.head.textContent=G.party?.solo?'Good choice':'Waiting for the others'},'card');const k=buffPic(b);const K=KINDS[kindOf(b)];e.style.setProperty('--k',K[1]);e.append(el('em',{},K[0]),el('span',{class:'bx'},big(k,Math.min(5,54/k.width,50/k.height))),el('b',{},BUFFS[b][0]),el('span',{},BUFFS[b][1]));return e});
+    $('pn').classList.add('picking');load.head=el('h2',{},'Choose a buff');load.box.replaceChildren(div('ph',load.head,el('small',{},'Buff '+num+' of '+all+'. Yours for the rest of the run.')),div('cards',cards),G.mine?buffRow(G.mine,all):'')}
   if(load.offer&&load.pick<0&&!offer)load.pick=9;
-  if(load.offer&&load.pick<0&&left<=10)load.head.textContent='Pick a buff ('+left+')';
+  if(load.offer&&load.pick<0&&left<=10)load.head.textContent='Choose a buff ('+left+')';
   if(G.mine&&load.offer&&load.pick>=0&&!load.filled&&G.mine.bf.includes(load.offer[load.pick])){load.filled=true;load.box.lastChild.replaceWith(buffRow(G.mine,all))}}
 export const landed=(n,th)=>{if(!load||shown()!=='load')loading(n,th);load.here=true}; /* the next level is ready behind the screen */
 function arrived(){load=null;if(shown()==='load'){G.phase='play';hide();G.fade=1}}
 
+/* what everybody did in the run, side by side. The best of each row is marked. [name, key, 1 if more is better or -1 if less is] */
+const SUMS=[['Damage dealt','dealt',1],['Enemies beaten','kills',1],['Biggest hit','best',1],['Critical hits','crits',1],['Damage taken','taken',-1],['Times hit','hits',-1],['Abilities used','skills',0],['Potions drunk','potions',0],['Weapons found','finds',0],['Knocked down','downs',-1],['Friends revived','revives',1]];
+function teamStats(l){
+  const many=l.length>1,cols=e=>{e.style.gridTemplateColumns=(many?'minmax(92px,1.1fr) ':'1fr ')+l.map(()=>many?'minmax(0,1fr)':'auto').join(' ');return e},num=n=>n>=1e4?Math.round(n/100)/10+'k':String(n);
+  return div('sum sc',el('h2',{},many?'How everyone did':'Your run'),
+    many&&cols(div('sr top',el('span',{}),l.map(p=>div('sp',big(frames(p.who,p.skin||0).idle[0][0][0],1.5),el('b',{},p.name))))),
+    SUMS.filter(([,k])=>many?l.some(p=>p[k]):k!=='revives'&&k!=='downs'||l[0][k]).map(([n,k,g])=>{const best=g&&many?(g>0?Math.max:Math.min)(...l.map(p=>p[k])):null,all=l.every(p=>p[k]===l[0][k]);return cols(div('sr',el('span',{},n),l.map(p=>el('em',{class:best===p[k]&&!all?'best':''},num(p[k])))))}),
+    cols(div('sr',el('span',{},'Favourite weapon'),l.map(p=>{const e=el('em',{class:'fav'});if(p.fav&&WEAPONS[p.fav]){e.append(big(icon(p.fav),1.5),many?'':WEAPONS[p.fav].n);e.title=WEAPONS[p.fav].n}else e.append('Bare hands');return e}))))}
+let finding=0;
 const toTitle=()=>menu('title');
 export function menu(kind,note='',what){
   now=kind;again=null;if(kind!=='load')load=null;const X={x:resume};
@@ -161,9 +174,12 @@ export function menu(kind,note='',what){
     if(Net.preview)panel(logo(),[el('p',{class:'c'},'Test version, solo only'),div('col',runs),row(extra)],{cls:'title',note});
     else panel(logo(),[div('c line',G.user.name,cash(G.acct?.cash||0),s.level!=null&&el('span',{},'Best '+stageName(s.level))),
       G.acct&&el('button',{type:'button',class:'lvb','aria-label':'Your profile',onclick:()=>{wakeSound();FX.sfx('click');back='title';menu('profile')}},lvBar(G.acct)),
-      div('col',runs,btn('Start a party',()=>net.send({t:'create'}))),
+      div('col',runs,btn('Start a party',()=>net.send({t:'create'})),btn('Find a party',()=>{G.parties=null;menu('find')})),
       el('form',{class:'join',onsubmit:e=>{e.preventDefault();net.send({t:'join',code:code.value})}},code,el('button',{type:'submit'},'Join party')),
       row(extra,btn('Log out',async()=>{try{await api('logout',{})}catch{}net.close();G.user=null;menu('signin')},'ln'))],{cls:'title',note})}
+  if(kind==='find'){ /* every party that lets anyone in. Asks again every few seconds while it is open */
+    G.phase='menu';const l=G.parties;if(what!=='still'){clearInterval(finding);net.send({t:'list'});finding=setInterval(()=>{if(shown()==='find')net.send({t:'list'});else clearInterval(finding)},3000)}
+    panel('Find a party',[div('sc list',!l?el('p',{class:'dim c'},'Looking for parties'):!l.length?el('p',{class:'c'},'No open parties right now. Start one and others can find you.'):l.map(q=>div('pt',el('span',{},el('b',{},q.host+'\u2019s party'),el('small',{},(q.at<0?'In camp':'Playing '+stageName(q.at))+(q.bad?', Badass mode':''))),div('dots',Array.from({length:q.max},(_,i)=>el('i',{class:i<q.n?'on':''})),el('small',{},q.n+'/'+q.max)),btn('Join',()=>net.send({t:'join',code:q.code}),'go'))))],{x:()=>menu('title'),note,foot:[btn('Start an open party',()=>net.send({t:'create',open:true}),l&&!l.length?'go':'')]})}
   if(kind==='help')panel('How to play',[div('sc',pairs(HELP()),para('Clear rooms from 1-1 to 3-5. Every fifth level is a boss. You carry two weapons, and your run is saved at the start of every level.'),para('Coins are for shops during a run. What is left becomes cash for camp: characters, upgrades, abilities, skins and crafting.'),para('Alone, you get one Last stand per floor. With friends or a helper, you revive each other.'))],{x:()=>menu(back)});
   if(kind==='settings'){
     const b=btn('Refresh',()=>{b.disabled=true;b.textContent='Loading';fresh().catch(x=>{b.disabled=false;b.textContent='Refresh';complain(x.message)})});
@@ -172,13 +188,14 @@ export function menu(kind,note='',what){
   if(kind==='pause'&&G.me){
     const d=L.kind==='dungeon',solo=G.party?.solo,{fps,ping}=facts(),h=G.me,A=abOf(h),info=[];
     info.push(div('who',div('pic',big(frames(h.who,h.skin||0).idle[0][0][0],2)),div('',el('b',{},h.C.n),el('small',{},A.n+'. '+A.desc+(h.lv>4?' '+A.plus:'')))));
+    if(G.held)info.unshift(el('p',{class:'held'},(G.heldBy===G.user?.name?'You':G.heldBy||'Somebody')+' paused the game for everyone.'));
     if(d)info.push(buffRow(h,BUFFLEVELS.length));
     if(d&&G.haul&&Object.keys(G.haul.parts).length)info.push(partsRow(G.haul.parts));
-    if(!solo&&G.party)info.push(para('Party code ',el('b',{class:'code'},G.party.code),el('br'),G.party.members.map(m=>m.name+(m.on?'':' (away)')).join(', ')));
-    const acts=[btn('Keep playing',resume,'go'),btn('Settings',()=>{back='pause';menu('settings')}),btn('Profile',()=>{back='pause';menu('profile')}),btn('How to play',()=>{back='pause';menu('help')}),solo&&d&&btn('End run for cash',()=>net.send({t:'camp'})),btn(solo?(d?'Save and quit':'Main menu'):'Leave the party',()=>net.send({t:'leave'}))];
+    if(!solo&&G.party)info.push(para('Party code ',el('b',{class:'code'},G.party.code),el('br'),G.party.members.map(m=>m.name+(m.on?'':' (away)')).join(', ')),div('set',el('span',{},'Who can join',el('small',{},G.party.open?'Shown in the party list.':'Hidden from the party list.')),seg([[true,'Anyone'],[false,'Code']],()=>!!G.party.open,on=>{G.party.open=on;net.send({t:'open',on});menu('pause')})));
+    const acts=[btn(G.held?'Carry on, everyone':'Keep playing',resume,'go'),btn('Settings',()=>{back='pause';menu('settings')}),btn('Profile',()=>{back='pause';menu('profile')}),btn('How to play',()=>{back='pause';menu('help')}),solo&&d&&btn('End run for cash',()=>net.send({t:'camp'})),btn(solo?(d?'Save and quit':'Main menu'):'Leave the party',()=>net.send({t:'leave'}))];
     if(Net.preview){const t=(s,k)=>btn(s,()=>{resume();net.cheat(k)});info.push(el('h2',{},'Test tools'),div('tools',d&&[t('Refill everything','refill'),t('One heart','low'),t('Beat this room','beat'),t('Next level','next'),t('Skip to boss','boss')],t('Can or can\'t be hurt','god'),t('Money','gold'),t('Weapon parts','parts'),t('5 levels up','level'),t('Dry plants','dry'),btn('Any weapon',()=>menu('rack'))))}
     if(fps)info.push(el('small',{class:'dim'},fps+' fps'+(Net.preview||ping===null?'':', '+ping+' ms')));
-    panel(solo?'Paused':'Menu',[div('pz',div('acts',acts),div('sc',info))],{...X,right:d&&el('span',{class:'place'},stageName(L.n)+' '+L.theme.n)})}
+    panel(solo||G.held?'Paused':'Menu',[div('pz',div('acts',acts),div('sc',info))],{...X,cls:'paus',right:d&&el('span',{class:'place'},stageName(L.n)+' '+L.theme.n)})}
   if(kind==='start'&&G.me){
     G.phase='pause';let helper=null;const alone=G.party.members.length<2,carry=G.acct?.carry,old=G.acct?.run,who=G.me.who,pickRow=div('helps'),draw=()=>pickRow.replaceChildren(...[null,...CIDS].map(id=>{const e=btn('',()=>{helper=id;draw()},'hero');e.setAttribute('aria-pressed',helper===id);e.append(id?big(frames(id).idle[0][0][0],1.5):el('span',{class:'none'},'Solo'),id?el('span',{},CHARS[id].n):'');return e}));draw();
     const bad=btn('',()=>{SET.bad=!SET.bad;saveSet();show()},'mode'),state=el('i',{}),show=()=>{bad.setAttribute('aria-pressed',!!SET.bad);state.textContent=SET.bad?'On':'Off'};const open=(G.acct?.wins||0)>0;bad.append(big(SKULL,3),el('span',{},el('b',{},'Badass mode'),el('small',{},open?'Tougher enemies, more elites, furious bosses. Double cash and better loot.':'Finish a normal run once to unlock this.')),state);show();if(!open){bad.disabled=true;bad.setAttribute('aria-pressed',false);state.textContent='Locked'}
@@ -224,6 +241,6 @@ export function menu(kind,note='',what){
     panel(win?'You made it out!':'Knocked out',[div('earn',cash(o.cash||0),el('small',{},o.bad?'Badass mode: doubled':'cash earned')),
       div('nums',o.level!=null&&st('Reached',win?'The end':stageName(o.level)),st('Beaten',o.kills||0),st('Time',clockText(o.seconds||0)),st('Coins left',o.coins||0)),
       o.xp!==undefined&&G.acct&&div('gain',el('b',{},'+'+o.xp+' XP'),lvBar(G.acct),o.newLevel>o.level0&&el('p',{class:'new'},'Level '+o.newLevel+'!'+(o.unlocked?.length?' New: '+o.unlocked.join(', '):''))),
-      o.parts&&Object.keys(o.parts).length>0&&partsRow(o.parts),o.learned?.length>0&&para('New to craft: ',o.learned.flatMap((id,i)=>[i?', ':'',named(id)]))],
-      {right:el('span',{class:'place'},CHARS[o.who]?.n||''),foot:[btn('Back to camp',()=>net.send({t:'camp'}),'go'),btn(G.party?.solo?'Main menu':'Leave the party',()=>net.send({t:'leave'}))]})}
+      o.parts&&Object.keys(o.parts).length>0&&partsRow(o.parts),o.learned?.length>0&&para('New to craft: ',o.learned.flatMap((id,i)=>[i?', ':'',named(id)])),o.team?.length>0&&teamStats(o.team)],
+      {right:el('span',{class:'place'},CHARS[o.who]?.n||''),cls:'ended'+(o.team?.length>2?' many':''),foot:[btn('Back to camp',()=>net.send({t:'camp'}),'go'),btn(G.party?.solo?'Main menu':'Leave the party',()=>net.send({t:'leave'}))]})}
 }

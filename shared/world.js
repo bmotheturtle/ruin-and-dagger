@@ -70,23 +70,24 @@ function blankLevel(MW,MH,theme,kind,n,seed){
 const carve=(x0,y0,x1,y1,v=FL)=>{for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)L.grid[y*L.MW+x]=v};
 function walls(){for(let y=0;y<L.MH;y++)for(let x=0;x<L.MW;x++)if(!cell(x,y)){let n=false;for(let j=-1;j<2&&!n;j++)for(let i=-1;i<2;i++){const v=cell(x+i,y+j);if(v===FL||v===LQ){n=true;break}}if(n)L.grid[y*L.MW+x]=WL}}
 const CW=30,CH=23,DIRS=[[1,0],[-1,0],[0,1],[0,-1]];
-const ROOMSIZE={start:[11,9],exit:[11,9],chest:[9,9],gold:[11,9],energy:[11,9],shop:[13,9],boss:[25,17]};
+const ROOMSIZE={start:[11,9],exit:[11,9],chest:[9,9],gold:[11,9],energy:[11,9],shop:[13,9],party:[13,11],boss:[25,17]};
 export const fights=q=>q.type==='fight'||q.type==='elite';
-function planRooms(n){
-  const boss=n%5===4,lvl=n%5;
+/* people: how many players. With two or more, some levels have a room with a chest that needs all of them */
+function planRooms(n,people=1){
+  const boss=n%5===4,lvl=n%5,both=people>1&&!boss&&roll()<.3;
   for(let tries=0;tries<400;tries++){
     const map=new Map(),path=[],put=(x,y,type)=>{const o={gx:x,gy:y,type,doors:[]};map.set(x+','+y,o);return o},link=(a,b)=>{a.doors.push([b.gx-a.gx,b.gy-a.gy]);b.doors.push([a.gx-b.gx,a.gy-b.gy])};
     let cur=put(0,0,'start');path.push(cur);const types=boss?[...Array(ri(2,3)).fill('fight'),'boss']:[...Array(ri(2,3)+(n>=5?1:0)).fill('fight'),'exit'];let ok=true;
     for(const t of types){const d=shuffle([...DIRS]).find(([a,b])=>!map.has((cur.gx+a)+','+(cur.gy+b)));if(!d){ok=false;break}const o=put(cur.gx+d[0],cur.gy+d[1],t);link(cur,o);cur=o;path.push(o)}
     if(!ok)continue;
-    const extra=[];if(boss){extra.push('shop',pick(['chest','energy','gold']));if(roll()<.5)extra.push('elite')}else{if(lvl===1||lvl===3||roll()<.18)extra.push('shop');const o=shuffle(['chest','gold','energy','chest']);extra.push(o[0]);if(roll()<.4)extra.push(o[1]===o[0]?'gold':o[1]);if(lvl>0&&roll()<.62)extra.push('elite')} /* elite rooms are dead ends, so they are always optional */
+    const extra=[];if(boss){extra.push('shop',pick(['chest','energy','gold']));if(roll()<.5)extra.push('elite')}else{if(lvl===1||lvl===3||roll()<.18)extra.push('shop');const o=shuffle(['chest','gold','energy','chest']);extra.push(o[0]);if(roll()<.4)extra.push(o[1]===o[0]?'gold':o[1]);if(lvl>0&&roll()<.62)extra.push('elite');if(both)extra.push('party')} /* elite rooms are dead ends, so they are always optional */
     for(const t of extra){const spots=[];for(const a of path)if(a.type!=='exit'&&a.type!=='boss')for(const[dx,dy]of DIRS)if(!map.has((a.gx+dx)+','+(a.gy+dy)))spots.push([a,a.gx+dx,a.gy+dy]);if(!spots.length){ok=false;break}const[a,x,y]=pick(spots);link(a,put(x,y,t))}
     if(!ok)continue;
     const R=[...map.values()],x0=Math.min(...R.map(q=>q.gx)),y0=Math.min(...R.map(q=>q.gy)),w=Math.max(...R.map(q=>q.gx))-x0+1,h=Math.max(...R.map(q=>q.gy))-y0+1;
     if(w>4||h>4)continue;R.forEach(q=>{q.gx-=x0;q.gy-=y0});return{R,w,h}}
 }
-export const makeLevel=(n,themeId,seed)=>withSeed(seed,()=>{
-  const plan=planRooms(n);blankLevel(plan.w*CW,plan.h*CH,themeId,'dungeon',n,seed);L.gw=plan.w;L.gh=plan.h;
+export const makeLevel=(n,themeId,seed,people=1)=>withSeed(seed,()=>{
+  const plan=planRooms(n,people);blankLevel(plan.w*CW,plan.h*CH,themeId,'dungeon',n,seed);L.gw=plan.w;L.gh=plan.h;L.people=people;
   for(const q of plan.R){
     const[w,h]=ROOMSIZE[q.type]||[ri(7,11)*2+1,ri(5,8)*2+1],cx=q.gx*CW+CW/2,cy=q.gy*CH+(CH-1)/2;
     Object.assign(q,{w,h,cx,cy,x0:cx-(w-1)/2,y0:cy-(h-1)/2,x1:cx+(w-1)/2,y1:cy+(h-1)/2,state:0,seen:false,wave:0,wt:0,px:(cx+.5)*T,py:(cy+.5)*T});
@@ -122,13 +123,16 @@ function furnish(q){
     for(let i=ri(2,4);i>0;i--){const x=pick([q.x0+ri(0,2),q.x1-ri(0,2)]),y=pick([q.y0+ri(0,1),q.y1-ri(0,1)]);for(const[a,b]of shuffle([[0,0],[1,0],[0,1],[1,1],[-1,0]]).slice(0,ri(2,4)))set(roll()<.14?'barrel':'crate',x+a,y+b)}
   }else if(q.type==='boss'){for(const[a,b]of[[-9,-5],[9,-5],[-9,5],[9,5]])set('fire',q.cx+a,q.cy+b);for(const[a,b]of[[-6,-3],[6,-3],[-6,3],[6,3]])if(roll()<.6)set('pillar',q.cx+a,q.cy+b)}
   else if(q.type==='chest'){for(const[a,b]of[[-3,-3],[3,-3],[-3,3],[3,3]])set('fire',q.cx+a,q.cy+b);addChest(q.px,q.py,1)}
+  else if(q.type==='party'){for(const[a,b]of[[-5,-4],[5,-4],[-5,4],[5,4]])set('fire',q.cx+a,q.cy+b);addPartyChest(q.px,q.py-10,Math.min(4,L.people))}
   else if(q.type==='gold'||q.type==='energy'){const g=q.type==='gold';addProp({kind:'chunk',chunk:q.type,x:q.px-17,y:q.py-8,w:34,h:18,hp:60+L.n*9,left:g?9:12,fl:0});for(const[a,b]of[[-4,-3],[4,-3],[-4,3],[4,3]])set('big',q.cx+a,q.cy+b)}
   else if(q.type==='shop'){
     addProp({kind:'counter',x:q.px-30,y:(q.y0+1)*T+12,w:60,h:10,low:true});L.keeper={x:q.px,y:(q.y0+1)*T+9};
-    const n=L.n,used=[];for(let i=0;i<3;i++){const id=rollWeapon(n,.12,used);used.push(id);addItem({type:'weapon',id,fresh:true,price:Math.round(RAR[WEAPONS[id].rar].price*rnd(.85,1.15)*(1+n*.03)),x:q.px+(i-1)*42,y:q.py+18})}
+    const n=L.n,used=[];for(let i=0;i<3;i++){const id=rollWeapon(n,.12+.015*n,used,SHOPLEAST[Math.min(4,Math.floor((n+i*2)/4))]);used.push(id);addItem({type:'weapon',id,fresh:true,price:Math.round(RAR[WEAPONS[id].rar].price*rnd(.85,1.15)*(1+n*.03)),x:q.px+(i-1)*42,y:q.py+18})}
     addItem({type:'hpot',price:8+n,x:q.px-66,y:q.py-8});addItem({type:'epot',price:6+n,x:q.px+66,y:q.py-8});set('fire',q.x0,q.y0);set('fire',q.x1,q.y0)}
   else{for(const[a,b]of[[-4,-3],[4,-3]])set('fire',q.cx+a,q.cy+b);for(const[a,b]of[[-4,3],[4,3]])if(roll()<.7)set('big',q.cx+a,q.cy+b);if(q.type==='exit')addPortal(q.px,q.py)}
 }
+/* the worst a shop may sell: better on every floor, and the last one on the shelf is always the best */
+const SHOPLEAST=['common','uncommon','rare','epic','mythic'];
 /* ---------- things you can use. kind decides the words here, the picture in the browser and the effect on the server ---------- */
 /* chests: 0 after every fight, 1 in chest rooms, 2 after elite rooms, 3 from bosses, 4 opens only when everyone stands on a plate */
 export const CHESTS=['Chest','Fine chest','Elite chest','Boss chest','Party chest'];
@@ -136,7 +140,8 @@ export const THINGS={chest:{r:26,label:'Chest',verb:'Open'},plate:{r:0},forge:{r
 export const thing=o=>({...THINGS[o.kind],...o,...(o.kind==='portal'?{label:L.n===14?'The way out':'To '+stageName(L.n+1)}:o.kind==='hero'?{label:CHARS[o.who].n}:o.kind==='chest'?{label:CHESTS[o.who||0],r:o.who===4?0:26}:{})});
 export const addChest=(x,y,grade=0,from=null)=>addThing({kind:'chest',x,y:y+4,who:grade,from});
 export const humans=()=>W.heroes.filter(h=>!h.bot);
-export function addPartyChest(x,y,n){addChest(x,y,4);for(let i=0;i<n;i++){const a=Math.PI/2+(i+.5)/n*TAU,p=[x+Math.cos(a)*46,y+Math.sin(a)*34],z=blocked(p[0],p[1],8,6)?nudge(p[0],p[1],8,6)||p:p;addThing({kind:'plate',x:z[0],y:z[1]})}}
+/* the big chest and one plate for every player: two on its sides, the rest in front */
+function addPartyChest(x,y,n){addChest(x,y,4);for(const[a,b]of[[-52,8],[52,8],[n>3?-24:0,48],[24,48]].slice(0,n))addThing({kind:'plate',x:x+a,y:y+b})}
 /* server: a party chest opens when every player is on a plate at the same moment */
 export function stepPlates(){
   const c=L.things.find(t=>t.kind==='chest'&&t.who===4&&!t.off);if(!c)return;const up=humans().filter(h=>h.state!=='poof'&&!h.away),P=L.things.filter(t=>t.kind==='plate');let on=0;
@@ -164,11 +169,16 @@ export function useThing(h,t){
   else if(t.kind==='hero')showTo(h,'open','hero',t.who);
   else if(t.kind==='board')showTo(h,'open','board');
   else if(t.kind==='pets')showTo(h,'open','profile','pets');
-  else if(t.kind==='can'){h.can=h.can?0:1;sfx('pick');if(h.can)tell(h,'Look for plants with a water drop',2.4)}
+  else if(t.kind==='can'){if(h.can)putCan(h);else{h.can=1;h.kept=h.slots;h.slots=['watercan',null];h.cur=0;h.sw=-1;h.chg=0;tell(h,'Follow the arrows to dry plants',2.4)}sfx('pick')}
   else if(t.kind==='plant')water(h,t);
   else if(t.kind==='stash')freeWeapon(h,t);
   else if(t.kind==='seat'){if(W.heroes.some(q=>q!==h&&q.sit&&Math.hypot(q.x-t.x,q.y-t.y)<7)){tell(h,'Somebody is sitting there',1.4);return}
     Object.assign(h,{sit:t.who,x:t.x,y:t.y,vx:0,vy:0,kx:0,ky:0,sw:-1,chg:0,dash:0,rush:0,flip:t.who===2,aim:t.who===2?Math.PI:0});sfx('pick')}}
+/* in camp, the can takes the place of your weapons until you put it back */
+export function putCan(h){if(!h.can)return;h.can=0;h.slots=h.kept||h.slots;h.cur=0;h.sw=-1;h.chg=0}
+const bag=h=>h.can&&h.kept||h.slots;
+/* server, in camp: water from the can also counts when it is shot at a plant */
+export function stepSplash(){for(const s of W.shots)if(s.wid==='watercan'&&s.own?.acct&&s.own.can)for(const t of L.things)if(t.kind==='plant'&&!t.off&&Math.abs(s.x-t.x)<11&&s.y>t.y-26&&s.y<t.y+4)water(s.own,t)}
 function water(h,t){
   if(!h.can){tell(h,'Take the watering can first',1.8);return}
   t.off=true;for(const q of humans())if(q.acct){q.acct.garden[t.who]=Date.now();if(q!==h)W.changed?.(q)}
@@ -177,7 +187,7 @@ function freeWeapon(h,t){
   const a=h.acct;if(!a)return;if(lvl(a)<CHESTLVL){tell(h,'Opens at level '+CHESTLVL,1.8);return}
   if(a.freebie){tell(h,'Empty. It fills up again after a run',2);return}if(a.carry){tell(h,'You already have a weapon to bring',2);return}
   a.freebie=true;const best=lvl(a)>=CHESTLVL2;a.carry=rollWeapon(0,best?.3:0,[],best&&roll()<.4?'rare':roll()<.5?'uncommon':'common');if(!best&&RAR[WEAPONS[a.carry].rar].price>RAR.uncommon.price)a.carry='gladius';
-  puff(t.x,t.y-12,26,['#f0c750','#f4f4f0'],100);sfx('clear');h.slots[1]=a.carry;tell(h,WEAPONS[a.carry].n+' for your next run',2.4);W.changed?.(h)}
+  puff(t.x,t.y-12,26,['#f0c750','#f4f4f0'],100);sfx('clear');bag(h)[1]=a.carry;tell(h,WEAPONS[a.carry].n+' for your next run',2.4);W.changed?.(h)}
 /* server, in camp: which plants are dry right now. The garden shown is the first player's */
 export function stepGarden(){const a=humans()[0]?.acct;for(const t of L.things)if(t.kind==='plant')t.off=!thirsty(a,t.who)}
 /* server, in camp: standing on the teleporter for a moment asks where to go. Step off and on again to be asked again */
@@ -186,7 +196,7 @@ export function stepPad(dt){const t=L.things.find(q=>q.kind==='table');if(t)for(
 export const kitOf=(a,who)=>({lv:a?.ups[who]||0,abi:a?.ab[who]||0,skin:a?.skin[who]||0});
 /* in camp: become the character the account says, with everything bought for them */
 export function dress(h){
-  const who=h.acct.who,changed=h.who!==who||h.skin!==(h.acct.skin[who]||0),o=newHero(who,h.id,false,kitOf(h.acct,who));for(const k of['x','y','aim','flip','god','sit','can'])o[k]=h[k];o.slots[1]=h.acct.carry||null;Object.assign(h,o);
+  const who=h.acct.who,changed=h.who!==who||h.skin!==(h.acct.skin[who]||0),o=newHero(who,h.id,false,kitOf(h.acct,who));for(const k of['x','y','aim','flip','god','sit','can'])o[k]=h[k];o.slots[1]=h.acct.carry||null;if(h.can){h.kept=o.slots;o.slots=['watercan',null]}Object.assign(h,o);
   if(changed){W.src=h;puff(h.x,h.y-10,26,['#f0c750','#f4f4f0','#8fe0f8'],90);sfx('clear')}}
 
 /* ---------- lobby ---------- */
